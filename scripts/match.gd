@@ -537,20 +537,7 @@ func _spawn_bombs() -> void:
 		n.name = "Bombe_" + str(b.letter)
 		add_child(n)
 		n.global_position = house.nav_point(b.pos)
-		var case := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.55, 0.36, 0.38)
-		case.mesh = bm
-		case.material_override = Assets.flat(Color(0.16, 0.17, 0.16), 0.5, 0.5)
-		case.position.y = 0.18
-		n.add_child(case)
-		var screen := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.3, 0.12, 0.02)
-		screen.mesh = sm
-		screen.material_override = Assets.flat(Color.BLACK, 0.3, 0.0, Color(1.0, 0.2, 0.1) * 2.5)
-		screen.position = Vector3(0, 0.26, -0.195)
-		n.add_child(screen)
+		n.add_child(Assets.model("bomb"))
 		var label := Label3D.new()
 		label.text = str(b.letter)
 		label.font_size = 64
@@ -570,13 +557,7 @@ func _defuser_mesh(p: Vector3, dropped: bool) -> Node3D:
 	n.name = "Desamorceur"
 	add_child(n)
 	n.global_position = p
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.32, 0.22, 0.22)
-	mi.mesh = bm
-	mi.material_override = Assets.flat(Color(0.85, 0.5, 0.1), 0.5, 0.3)
-	mi.position.y = 0.11
-	n.add_child(mi)
+	n.add_child(Assets.model("defuser"))
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.3, 0.1) if not dropped else Color(1.0, 0.7, 0.2)
 	light.light_energy = 0.8

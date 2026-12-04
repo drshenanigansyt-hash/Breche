@@ -92,24 +92,18 @@ func _refresh_viewmodel() -> void:
 	var len: float = weapon().data.length
 	var h: float = vm_gun.get_meta("height")
 	var sleeve := Assets.flat(game.suit_color(side).darkened(0.2), 0.85)
-	var glove := Assets.flat(Color(0.07, 0.07, 0.08), 0.7)
 	for arm in [[Vector3(0.03, -h * 0.35, len * 0.12), Vector3(0.1, -0.16, 0.42), 0.3], [Vector3(-0.01, -h * 0.25, -len * 0.25), Vector3(-0.2, -0.2, 0.25), 0.36]]:
 		var hand_pos: Vector3 = arm[0]
 		var elbow: Vector3 = hand_pos + arm[1]
-		var fore := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.075, 0.075, hand_pos.distance_to(elbow))
-		fore.mesh = bm
-		fore.material_override = sleeve
+		# The sleeve model is one metre long toward -Z: stretched from the elbow to the hand.
+		var fore := Assets.model("vm_sleeve")
+		Assets.tint(fore, sleeve)
 		vm_gun.add_child(fore)
 		fore.look_at_from_position((hand_pos + elbow) * 0.5, hand_pos, Vector3.UP)
-		var glove_mi := MeshInstance3D.new()
-		var gm := BoxMesh.new()
-		gm.size = Vector3(0.07, 0.085, 0.1)
-		glove_mi.mesh = gm
-		glove_mi.material_override = glove
-		vm_gun.add_child(glove_mi)
-		glove_mi.position = hand_pos
+		fore.scale = Vector3(1.0, 1.0, hand_pos.distance_to(elbow))
+		var glove := Assets.model("vm_glove")
+		vm_gun.add_child(glove)
+		glove.position = hand_pos
 	Assets.set_render_layer(vm_gun, Assets.R_VIEWMODEL)
 
 

@@ -6,9 +6,13 @@ extends Node3D
 ##   play      the player in attack: drone, first person, aiming, breaching charge, bots seen from the front
 ##   play_def  the player in defense: reinforcement, cameras
 ##   menu      main menu, options, controls, operator selection
+##   nav       paths from both attacker spawns to every bomb
+##   models    the game's own models (tools/blender/build_models.py) and an operator in full gear
 ## Always quits by itself (real-time limit per mode).
 
-const LIMITS := {"map": 120.0, "nav": 60.0, "match": 600.0, "play": 150.0, "play_def": 150.0, "menu": 90.0}
+const LIMITS := {"map": 120.0, "nav": 60.0, "match": 600.0, "play": 150.0, "play_def": 150.0, "menu": 90.0, "models": 90.0}
+const OWN_MODELS := ["drone", "frag", "impact", "sonar", "breach_detonator", "breach_pack", "tripwire_emitter",
+	"defuser", "bomb", "helmet", "vest", "pouch", "backpack", "kneepad", "boot", "armband", "vm_sleeve", "vm_glove"]
 const MAP_SHOTS := [
 	["exterieur_rue", Vector3(26.0, 9.0, 34.0), Vector3(9.0, 2.5, 8.0)],
 	["exterieur_jardin", Vector3(-6.0, 7.0, -14.0), Vector3(10.0, 2.0, 6.0)],
@@ -43,6 +47,8 @@ func _ready() -> void:
 			await _menu_test()
 		"nav":
 			await _nav_test()
+		"models":
+			await _models_test()
 		_:
 			push_error("Unknown mode: " + _mode)
 	print("RUNNER DONE ", _mode)
@@ -252,6 +258,95 @@ func _menu_test() -> void:
 	await _shot("menu_select_radar")
 	main.queue_free()
 	await _frames(5)
+
+
+# ---------------------------------------------------------------- own models
+
+func _models_test() -> void:
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color(0.16, 0.17, 0.19)
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.55, 0.57, 0.62)
+	env.environment.ambient_light_energy = 0.7
+	env.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.8, -0.5, 0.0)
+	sun.shadow_enabled = true
+	add_child(sun)
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(40, 40)
+	ground.mesh = pm
+	ground.material_override = Assets.flat(Color(0.28, 0.28, 0.29), 0.9)
+	add_child(ground)
+	var cam := Camera3D.new()
+	cam.fov = 50
+	add_child(cam)
+	cam.current = true
+	# Grid of small models, each fitted in a 0.5 m cell, fronts toward the camera (-Z).
+	var cols := 6
+	for i in OWN_MODELS.size():
+		var m := Assets.model(OWN_MODELS[i])
+		add_child(m)
+		var box := Assets.aabb_of(m)
+		var k := 0.45 / maxf(box.size[box.size.max_axis_index()], 0.05)
+		m.scale = Vector3.ONE * minf(k, 4.0)
+		var cell := Vector3((i % cols - (cols - 1) * 0.5) * 0.75, 0.0, floorf(i / float(cols)) * 0.9)
+		m.position = cell - Vector3(box.get_center().x, box.position.y, box.get_center().z) * m.scale.x
+		var label := Label3D.new()
+		label.text = OWN_MODELS[i]
+		label.pixel_size = 0.0018
+		label.font_size = 48
+		label.outline_size = 10
+		label.position = cell + Vector3(0, 0.02, -0.3)
+		label.rotation = Vector3(-PI / 2.0, PI, 0.0)
+		add_child(label)
+	cam.look_at_from_position(Vector3(0, 2.3, -2.4), Vector3(0, 0.1, 0.9), Vector3.UP)
+	await _shot("models_grid")
+	cam.look_at_from_position(Vector3(-1.3, 0.9, -0.9), Vector3(-1.1, 0.12, 0.3), Vector3.UP)
+	await _shot("models_grid_close")
+	# Big gadgets placed as in the game, away from the grid.
+	var area := Node3D.new()
+	area.position = Vector3(0, 0, 8)
+	add_child(area)
+	var wall := MeshInstance3D.new()
+	var wm := BoxMesh.new()
+	wm.size = Vector3(5.0, 2.6, 0.2)
+	wall.mesh = wm
+	wall.material_override = Assets.flat(Color(0.55, 0.52, 0.47), 0.85)
+	wall.position = Vector3(0, 1.3, 1.6)
+	area.add_child(wall)
+	var frame := Node3D.new()
+	frame.position = Vector3(-1.2, 1.0, 1.5)
+	area.add_child(frame)
+	var size := Vector2(1.3, 1.9)
+	for s in [-0.5, 0.5]:
+		Gadgets._model(frame, "breach_strip", Vector3(0, size.y * s, 0), Vector3.ZERO, Vector3(size.x, 1, 1))
+		Gadgets._model(frame, "breach_strip", Vector3(size.x * s, 0, 0), Vector3(0, 0, PI / 2.0), Vector3(size.y, 1, 1))
+	Gadgets._model(frame, "breach_detonator", Vector3(0, -size.y * 0.5 + 0.15, 0))
+	var lance_node := Node3D.new()
+	lance_node.position = Vector3(1.0, 1.0, 1.5)
+	area.add_child(lance_node)
+	Gadgets._model(lance_node, "lance", Vector3.ZERO)
+	Gadgets._model(area, "shield", Vector3(-0.6, 0, -0.4), Vector3(0, 0.35, 0))
+	Gadgets._model(area, "wire", Vector3(1.2, 0, -0.6))
+	cam.look_at_from_position(area.position + Vector3(0.0, 1.7, -3.6), area.position + Vector3(0, 0.8, 0.6), Vector3.UP)
+	await _shot("models_gadgets")
+	# An operator in full gear, front then back.
+	var op := CharacterVisual.new()
+	op.position = Vector3(0, 0, 16)
+	add_child(op)
+	op.build(Color(0.32, 0.3, 0.24), Color(0.85, 0.35, 0.1), false)
+	await _frames(10)
+	cam.look_at_from_position(op.position + Vector3(0.6, 1.3, -2.2), op.position + Vector3(0, 1.0, 0), Vector3.UP)
+	await _shot("models_operator_front")
+	cam.look_at_from_position(op.position + Vector3(-0.8, 1.4, 2.0), op.position + Vector3(0, 1.0, 0), Vector3.UP)
+	await _shot("models_operator_back")
+	cam.look_at_from_position(op.position + Vector3(0.25, 1.75, -0.75), op.position + Vector3(0, 1.55, 0), Vector3.UP)
+	await _shot("models_operator_head")
 
 
 # ---------------------------------------------------------------- navigation

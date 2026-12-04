@@ -18,6 +18,7 @@ const R_SELF := 4
 const R_DRONE := 8
 
 const PH := "res://assets/polyhaven/"
+const OWN := "res://assets/breche/"
 const GUNS := "res://assets/quaternius/guns/FBX/"
 const CHARS := "res://assets/quaternius/chars/Universal Base Characters[Standard]/"
 const UAL := "res://assets/quaternius/anim/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb"
@@ -168,6 +169,25 @@ func scene(path: String) -> PackedScene:
 	if not _scenes.has(path):
 		_scenes[path] = load(path)
 	return _scenes[path]
+
+
+## One of the game's own models (tools/blender/build_models.py), facing -Z.
+func model(id: String) -> Node3D:
+	return scene(OWN + id + ".glb").instantiate()
+
+
+## Recolours the "Tint_Main" and "Tint_Accent" surfaces of an own model (team and operator colours).
+func tint(node: Node, main: Material, accent: Material = null) -> void:
+	for n in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat == null:
+				continue
+			if mat.resource_name.begins_with("Tint_Main"):
+				mi.set_surface_override_material(i, main)
+			elif accent != null and mat.resource_name.begins_with("Tint_Accent"):
+				mi.set_surface_override_material(i, accent)
 
 
 ## A Poly Haven model at real scale. With `collide`, a static box matching its bounds is added.

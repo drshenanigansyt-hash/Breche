@@ -69,57 +69,36 @@ func _skel_to_self() -> Transform3D:
 
 
 ## Gear follows a bone without its scale (the animations and the body do not use the same bone scales).
-func _attach(bone: String, mesh: Mesh, mat: Material, self_offset: Vector3, size_basis := Basis()) -> void:
+func _attach(bone: String, id: String, self_offset: Vector3, main: Material, accent: Material, rot := Basis()) -> void:
 	var idx := skeleton.find_bone(bone)
 	if idx < 0:
 		return
 	var bone_self := _skel_to_self() * skeleton.get_bone_global_rest(idx)
 	bone_self.basis = bone_self.basis.orthonormalized()
-	var desired := Transform3D(size_basis, bone_self.origin + self_offset)
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	add_child(mi)
-	mi.transform = desired
-	_gear_items.append([mi, idx, bone_self.affine_inverse() * desired])
+	var desired := Transform3D(rot, bone_self.origin + self_offset)
+	var item := Assets.model(id)
+	Assets.tint(item, main, accent)
+	add_child(item)
+	item.transform = desired
+	_gear_items.append([item, idx, bone_self.affine_inverse() * desired])
 
 
+## Own models from tools/blender/build_models.py, in the suit and operator colours.
 func _gear(suit: Color, accent: Color) -> void:
 	var dark := Assets.flat(suit.darkened(0.45), 0.8)
 	var acc := Assets.flat(accent, 0.6)
-	var helmet := SphereMesh.new()
-	helmet.radius = 0.118
-	helmet.height = 0.17
-	helmet.is_hemisphere = true
-	_attach("Head", helmet, dark, Vector3(0, 0.06, 0.012), Basis().scaled(Vector3(1.0, 1.0, 1.12)))
-	var visor := BoxMesh.new()
-	visor.size = Vector3(0.18, 0.03, 0.03)
-	_attach("Head", visor, Assets.flat(Color(0.05, 0.05, 0.06), 0.2, 0.6), Vector3(0, 0.06, -0.11))
-	var vest := BoxMesh.new()
-	vest.size = Vector3(0.38, 0.4, 0.27)
-	_attach("spine_03", vest, dark, Vector3(0, -0.06, 0.0))
-	var plate := BoxMesh.new()
-	plate.size = Vector3(0.3, 0.26, 0.04)
-	_attach("spine_03", plate, acc, Vector3(0, -0.04, -0.15))
-	var pouch := BoxMesh.new()
-	pouch.size = Vector3(0.09, 0.11, 0.06)
-	for x in [-0.12, 0.0, 0.12]:
-		_attach("spine_02", pouch, dark, Vector3(x, 0.0, -0.17))
-	var pack := BoxMesh.new()
-	pack.size = Vector3(0.3, 0.34, 0.14)
-	_attach("spine_03", pack, dark, Vector3(0, -0.1, 0.2))
-	var pad := BoxMesh.new()
-	pad.size = Vector3(0.11, 0.12, 0.05)
-	_attach("calf_l", pad, dark, Vector3(0, 0.04, -0.07))
-	_attach("calf_r", pad, dark, Vector3(0, 0.04, -0.07))
-	var boot := BoxMesh.new()
-	boot.size = Vector3(0.12, 0.13, 0.27)
-	var leather := Assets.flat(Color(0.09, 0.08, 0.07), 0.75)
-	_attach("foot_l", boot, leather, Vector3(0, -0.04, -0.05))
-	_attach("foot_r", boot, leather, Vector3(0, -0.04, -0.05))
-	var band := BoxMesh.new()
-	band.size = Vector3(0.1, 0.06, 0.1)
-	_attach("upperarm_l", band, acc, Vector3(0, -0.05, 0))
+	# Offsets measured on the body mesh (rest pose, this node's space, the operator facing -Z).
+	_attach("Head", "helmet", Vector3(0, 0.115, -0.012), dark, acc)
+	_attach("spine_03", "vest", Vector3(0, -0.02, 0.022), dark, acc)
+	_attach("spine_03", "backpack", Vector3(0, -0.08, 0.24), dark, acc)
+	for x in [-0.17, 0.17]:
+		_attach("pelvis", "pouch", Vector3(x, 0.0, 0.03), dark, acc)
+	for side in ["l", "r"]:
+		var sx := -1.0 if side == "l" else 1.0
+		_attach("calf_" + side, "kneepad", Vector3(0, 0.04, -0.07), dark, acc)
+		_attach("foot_" + side, "boot", Vector3(sx * 0.017, -0.04, -0.085), dark, acc)
+	# The arm is horizontal in the rest pose: the band's axis along X, its patch facing out (up).
+	_attach("upperarm_l", "armband", Vector3(-0.11, 0, 0.005), dark, acc, Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)))
 
 
 func _animations() -> void:
@@ -235,7 +214,7 @@ func _process(_delta: float) -> void:
 	for g in _gear_items:
 		var bp := skel_xf * skeleton.get_bone_global_pose(g[1])
 		bp.basis = bp.basis.orthonormalized()
-		(g[0] as MeshInstance3D).global_transform = bp * (g[2] as Transform3D)
+		(g[0] as Node3D).global_transform = bp * (g[2] as Transform3D)
 	if gun == null or _dead:
 		return
 	var hand := skeleton.global_transform * skeleton.get_bone_global_pose(_hand_idx)

@@ -81,6 +81,15 @@ static func _mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot :
 	return mi
 
 
+static func _model(parent: Node3D, id: String, pos: Vector3, rot := Vector3.ZERO, scale := Vector3.ONE) -> Node3D:
+	var m := Assets.model(id)
+	m.position = pos
+	m.rotation = rot
+	m.scale = scale
+	parent.add_child(m)
+	return m
+
+
 static func _box_mesh(size: Vector3) -> BoxMesh:
 	var b := BoxMesh.new()
 	b.size = size
@@ -223,20 +232,21 @@ class Charge extends Area3D:
 		global_position = center + normal * 0.03
 		var up := Vector3.UP if absf(normal.y) < 0.9 else Vector3.FORWARD
 		look_at(global_position + normal, up)
-		var putty := Assets.flat(Color(0.78, 0.7, 0.42), 0.8)
-		var dark := Assets.flat(Color(0.12, 0.12, 0.12), 0.5, 0.4)
+		# `det`: centre of the part that bullets can hit (the detonator, or the lance control box).
+		var det := Vector3(0, -0.21, -0.06)
 		if lance:
-			Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.42, 0.62, 0.12)), Assets.flat(Color(0.75, 0.35, 0.12), 0.6, 0.3), Vector3(0, 0, -0.06))
-			Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.3, 0.05, 0.02)), Assets.flat(Color.BLACK, 0.5, 0.0, Color(1.0, 0.4, 0.1) * 3.0), Vector3(0, 0.2, -0.125))
+			Gadgets._model(self, "lance", Vector3.ZERO)
 		elif d.kind == Destructible.Kind.BARRICADE:
-			Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.36, 0.26, 0.06)), putty, Vector3(0, 0, -0.03))
+			Gadgets._model(self, "breach_pack", Vector3.ZERO)
+			Gadgets._model(self, "breach_detonator", Vector3(0, -0.07, -0.055))
+			det = Vector3(0, -0.07, -0.085)
 		else:
-			for edge in [[Vector3(_size.x, 0.06, 0.04), Vector3(0, _size.y * 0.5, -0.02)], [Vector3(_size.x, 0.06, 0.04), Vector3(0, -_size.y * 0.5, -0.02)],
-					[Vector3(0.06, _size.y, 0.04), Vector3(_size.x * 0.5, 0, -0.02)], [Vector3(0.06, _size.y, 0.04), Vector3(-_size.x * 0.5, 0, -0.02)]]:
-				Gadgets._mesh(self, Gadgets._box_mesh(edge[0]), putty, edge[1])
-		var det := Vector3(0, -_size.y * 0.5 + 0.15, -0.05) if not lance else Vector3(0, -0.2, -0.13)
-		Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.16, 0.12, 0.08)), dark, det)
-		Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.03, 0.03, 0.02)), Assets.flat(Color.BLACK, 0.5, 0.0, Color(1, 0.1, 0.05) * 4.0), det + Vector3(0.04, 0.03, -0.045))
+			# A frame of charge strips (one metre long, stretched to the opening) and its detonator.
+			for s in [-0.5, 0.5]:
+				Gadgets._model(self, "breach_strip", Vector3(0, _size.y * s, 0), Vector3.ZERO, Vector3(_size.x, 1, 1))
+				Gadgets._model(self, "breach_strip", Vector3(_size.x * s, 0, 0), Vector3(0, 0, PI / 2.0), Vector3(_size.y, 1, 1))
+			Gadgets._model(self, "breach_detonator", Vector3(0, -_size.y * 0.5 + 0.15, 0))
+			det = Vector3(0, -_size.y * 0.5 + 0.15, -0.03)
 		var box := BoxShape3D.new()
 		box.size = Vector3(0.2, 0.16, 0.1)
 		Gadgets._shape(self, box, det)
@@ -302,33 +312,8 @@ class Thrown extends Area3D:
 		var s := SphereShape3D.new()
 		s.radius = 0.12
 		Gadgets._shape(self, s)
-		match kind:
-			"sonar":
-				var c := CylinderMesh.new()
-				c.top_radius = 0.05
-				c.bottom_radius = 0.07
-				c.height = 0.09
-				Gadgets._mesh(self, c, Assets.flat(Color(0.15, 0.17, 0.2), 0.4, 0.5), Vector3.ZERO)
-				var led := SphereMesh.new()
-				led.radius = 0.025
-				led.height = 0.05
-				Gadgets._mesh(self, led, Assets.flat(Color.BLACK, 0.3, 0.0, Color(0.2, 0.9, 1.0) * 4.0), Vector3(0, 0.05, 0))
-			"frag":
-				var sp := SphereMesh.new()
-				sp.radius = 0.06
-				sp.height = 0.13
-				Gadgets._mesh(self, sp, Assets.flat(Color(0.22, 0.27, 0.18), 0.7, 0.2), Vector3.ZERO)
-			_:
-				var cy := CylinderMesh.new()
-				cy.top_radius = 0.04
-				cy.bottom_radius = 0.04
-				cy.height = 0.13
-				Gadgets._mesh(self, cy, Assets.flat(Color(0.3, 0.3, 0.32), 0.5, 0.5), Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
-				var band := CylinderMesh.new()
-				band.top_radius = 0.043
-				band.bottom_radius = 0.043
-				band.height = 0.03
-				Gadgets._mesh(self, band, Assets.flat(Color(0.9, 0.75, 0.1), 0.6), Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
+		# Models "sonar", "frag" and "impact"; a stuck sonar points its dome out of the surface (-Z).
+		Gadgets._model(self, kind, Vector3.ZERO)
 		var dir := user.aim_direction()
 		global_position = user.eye_position() + dir * 0.45
 		vel = dir * (14.0 if kind == "impact" else 11.0) + Vector3.UP * 2.2 + user.velocity * 0.5
@@ -428,12 +413,7 @@ class Shield extends StaticBody3D:
 		var box := BoxShape3D.new()
 		box.size = Vector3(1.1, 1.05, 0.1)
 		Gadgets._shape(self, box, Vector3(0, 0.525, 0))
-		var metal := Assets.flat(Color(0.24, 0.26, 0.27), 0.45, 0.75)
-		Gadgets._mesh(self, Gadgets._box_mesh(Vector3(1.1, 1.05, 0.06)), metal, Vector3(0, 0.525, 0))
-		Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.34, 0.05, 0.07)), Assets.flat(Color(0.05, 0.06, 0.07), 0.2, 0.3), Vector3(0, 0.86, 0))
-		for x in [-0.42, 0.42]:
-			Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.05, 0.9, 0.05)), metal, Vector3(x, 0.42, 0.25), Vector3(-0.5, 0, 0))
-		Gadgets._mesh(self, Gadgets._box_mesh(Vector3(1.0, 0.08, 0.07)), Assets.flat(Color(0.85, 0.75, 0.2), 0.6), Vector3(0, 1.0, -0.005))
+		Gadgets._model(self, "shield", Vector3.ZERO)
 		Assets.play3d("reinforce", p, -4.0, 20.0)
 
 	func bullet_hit(_by: Combatant, dmg: float) -> void:
@@ -475,20 +455,7 @@ class Wire extends Area3D:
 		var box := BoxShape3D.new()
 		box.size = Vector3(1.9, 0.3, 0.8)
 		Gadgets._shape(self, box, Vector3(0, 0.15, 0))
-		var metal := Assets.flat(Color(0.5, 0.5, 0.48), 0.4, 0.85)
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.2
-		ring.outer_radius = 0.225
-		ring.rings = 16
-		ring.ring_segments = 6
-		for i in 8:
-			var x := -0.85 + i * 0.243
-			Gadgets._mesh(self, ring, metal, Vector3(x, 0.21, randf_range(-0.05, 0.05)), Vector3(randf_range(-0.2, 0.2), 0, PI / 2.0))
-		var wire_mesh := Gadgets._box_mesh(Vector3(1.9, 0.012, 0.012))
-		for z in [-0.2, 0.0, 0.2]:
-			Gadgets._mesh(self, wire_mesh, metal, Vector3(0, 0.22 + z * 0.3, z))
-		for x in [-0.95, 0.95]:
-			Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.04, 0.5, 0.04)), Assets.flat(Color(0.2, 0.2, 0.2), 0.6, 0.6), Vector3(x, 0.25, 0))
+		Gadgets._model(self, "wire", Vector3.ZERO)
 		Assets.play3d("wire", p, -2.0, 20.0)
 
 	func contains(p: Vector3) -> bool:
@@ -547,7 +514,7 @@ class Tripwire extends Area3D:
 		Gadgets._shape(self, box)
 		Gadgets._mesh(self, Gadgets._box_mesh(Vector3(length, 0.008, 0.008)), Assets.flat(Color.BLACK, 0.5, 0.0, Color(1.0, 0.1, 0.1) * 3.0), Vector3.ZERO)
 		for s in [-0.5, 0.5]:
-			Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.05, 0.1, 0.06)), Assets.flat(Color(0.12, 0.12, 0.13), 0.5, 0.4), Vector3(s * length, 0, 0))
+			Gadgets._model(self, "tripwire_emitter", Vector3(s * length, 0, 0), Vector3(0, PI if s > 0.0 else 0.0, 0))
 		Assets.play3d("beep", global_position, -6.0, 15.0)
 
 	func _physics_process(_delta: float) -> void:
@@ -597,25 +564,13 @@ class Drone extends CharacterBody3D:
 		collision_mask = Assets.L_WORLD | Assets.L_GADGET
 		floor_snap_length = 0.15
 		var box := BoxShape3D.new()
-		box.size = Vector3(0.28, 0.14, 0.28)
-		Gadgets._shape(self, box, Vector3(0, 0.07, 0))
-		var body := Assets.flat(Color(0.13, 0.14, 0.15), 0.5, 0.4)
-		Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.18, 0.08, 0.22)), body, Vector3(0, 0.08, 0))
-		var wheel := CylinderMesh.new()
-		wheel.top_radius = 0.075
-		wheel.bottom_radius = 0.075
-		wheel.height = 0.05
-		var rubber := Assets.flat(Color(0.05, 0.05, 0.05), 0.9)
-		for x in [-0.12, 0.12]:
-			Gadgets._mesh(self, wheel, rubber, Vector3(x, 0.075, 0), Vector3(0, 0, PI / 2.0))
-		var lens := SphereMesh.new()
-		lens.radius = 0.02
-		lens.height = 0.04
-		Gadgets._mesh(self, lens, Assets.flat(Color.BLACK, 0.1, 0.0, Color(0.3, 0.7, 1.0) * 3.0), Vector3(0, 0.1, -0.11))
-		Gadgets._mesh(self, Gadgets._box_mesh(Vector3(0.008, 0.12, 0.008)), body, Vector3(0.06, 0.17, 0.08))
+		box.size = Vector3(0.3, 0.14, 0.34)
+		Gadgets._shape(self, box, Vector3(0, 0.08, 0))
+		Gadgets._model(self, "drone", Vector3.ZERO)
 		Assets.set_render_layer(self, Assets.R_DRONE)
 		cam = Camera3D.new()
-		cam.position = Vector3(0, 0.13, -0.08)
+		# In front of the lens of the camera head.
+		cam.position = Vector3(0, 0.168, -0.09)
 		cam.fov = 85.0
 		cam.near = 0.02
 		cam.far = 300.0
