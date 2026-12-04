@@ -1,0 +1,7 @@
+.godot/
+build/
+assets/_zips/
+*.tmp
+
+# Unused by the game (hair is hidden under helmets).
+assets/quaternius/chars/*/Hairstyles/

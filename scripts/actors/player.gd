@@ -1,0 +1,566 @@
+class_name Player
+extends Combatant
+## The human operator: first-person body, viewmodel, interactions, drone and camera views.
+
+const VM_HIP := Vector3(0.2, -0.215, -0.5)
+const INTERACT_RANGE := 1.7
+
+var mode := "body"  # body, drone, cams, dead
+var head: Node3D
+var cam: Camera3D
+var vm_cam: Camera3D
+var vm_root: Node3D
+var vm_gun: Node3D
+var vm_layer: CanvasLayer
+var pitch := 0.0
+var ads := 0.0
+var barricades_left := 2
+var interact_label := ""
+var interact_progress := 0.0
+var interact_hint := ""
+var message := ""
+var message_until := 0.0
+var spectate_target: Combatant
+var drone: Node3D
+var cam_index := 0
+var damage_flash := 0.0
+var damage_dir := Vector3.ZERO
+
+var _kick := 0.0
+var _bob := 0.0
+var _sway := Vector2.ZERO
+var _interact_kind := ""
+var _interact_target: Variant = null
+var _interact_time := 0.0
+var _vaulting := false
+var _lean_target := 0.0
+var _spectate_yaw := 0.0
+
+
+func _ready() -> void:
+	is_player = true
+	head = Node3D.new()
+	head.position.y = STAND_EYE
+	add_child(head)
+	cam = Camera3D.new()
+	cam.fov = float(Assets.settings.fov)
+	cam.near = 0.03
+	cam.far = 400.0
+	cam.cull_mask = 0xFFFFF & ~(Assets.R_VIEWMODEL | Assets.R_SELF)
+	head.add_child(cam)
+	cam.current = true
+	_build_viewmodel()
+	visual = CharacterVisual.new()
+	add_child(visual)
+	visual.build(game.suit_color(side), Color(op.color), false, Assets.R_SELF)
+	visual.set_weapon(weapon().id)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _build_viewmodel() -> void:
+	vm_layer = CanvasLayer.new()
+	vm_layer.layer = -1
+	add_child(vm_layer)
+	var container := SubViewportContainer.new()
+	container.stretch = true
+	container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vm_layer.add_child(container)
+	var sv := SubViewport.new()
+	sv.transparent_bg = true
+	sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	sv.msaa_3d = Viewport.MSAA_4X
+	container.add_child(sv)
+	vm_cam = Camera3D.new()
+	vm_cam.fov = 64.0
+	vm_cam.near = 0.01
+	vm_cam.far = 10.0
+	vm_cam.cull_mask = Assets.R_VIEWMODEL
+	sv.add_child(vm_cam)
+	vm_root = Node3D.new()
+	vm_root.name = "Viewmodel"
+	add_child(vm_root)
+	vm_root.top_level = true
+	_refresh_viewmodel()
+
+
+func _refresh_viewmodel() -> void:
+	if vm_gun:
+		vm_gun.queue_free()
+	vm_gun = Assets.gun(weapon().id, Assets.R_VIEWMODEL)
+	vm_root.add_child(vm_gun)
+	var len: float = weapon().data.length
+	var h: float = vm_gun.get_meta("height")
+	var sleeve := Assets.flat(game.suit_color(side).darkened(0.2), 0.85)
+	var glove := Assets.flat(Color(0.07, 0.07, 0.08), 0.7)
+	for arm in [[Vector3(0.03, -h * 0.35, len * 0.12), Vector3(0.1, -0.16, 0.42), 0.3], [Vector3(-0.01, -h * 0.25, -len * 0.25), Vector3(-0.2, -0.2, 0.25), 0.36]]:
+		var hand_pos: Vector3 = arm[0]
+		var elbow: Vector3 = hand_pos + arm[1]
+		var fore := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.075, 0.075, hand_pos.distance_to(elbow))
+		fore.mesh = bm
+		fore.material_override = sleeve
+		vm_gun.add_child(fore)
+		fore.look_at_from_position((hand_pos + elbow) * 0.5, hand_pos, Vector3.UP)
+		var glove_mi := MeshInstance3D.new()
+		var gm := BoxMesh.new()
+		gm.size = Vector3(0.07, 0.085, 0.1)
+		glove_mi.mesh = gm
+		glove_mi.material_override = glove
+		vm_gun.add_child(glove_mi)
+		glove_mi.position = hand_pos
+	Assets.set_render_layer(vm_gun, Assets.R_VIEWMODEL)
+
+
+func aim_direction() -> Vector3:
+	return -cam.global_transform.basis.z
+
+
+func say(text: String, seconds := 2.5) -> void:
+	message = text
+	message_until = game.clock + seconds
+
+
+# ---------------------------------------------------------------- input
+
+func _unhandled_input(event: InputEvent) -> void:
+	if game == null or not game.running or get_tree().paused:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var rel := (event as InputEventMouseMotion).relative * float(Assets.settings.sensitivity) * 0.01
+		if ads > 0.5:
+			rel *= 0.7 / float(weapon().data.zoom) * 1.3
+		match mode:
+			"body":
+				rotate_y(-rel.x)
+				pitch = clampf(pitch - rel.y, -1.45, 1.45)
+				_sway += Vector2(rel.x, rel.y)
+			"drone":
+				if is_instance_valid(drone):
+					drone.call("look", rel)
+			"cams":
+				game.cams_look(rel)
+			"dead":
+				_spectate_yaw -= rel.x
+	if event.is_action_pressed("drone"):
+		_toggle_view()
+	if event.is_action_pressed("scoreboard"):
+		pass
+	if mode == "cams":
+		if event.is_action_pressed("move_left") or (event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT):
+			game.cams_cycle(-1)
+		elif event.is_action_pressed("move_right") or event.is_action_pressed("fire"):
+			if event.is_action_pressed("fire"):
+				game.cams_ping(self)
+			else:
+				game.cams_cycle(1)
+	elif mode == "drone" and is_instance_valid(drone):
+		if event.is_action_pressed("fire"):
+			drone.call("ping", self)
+		if event.is_action_pressed("vault"):
+			drone.call("hop")
+	elif mode == "dead":
+		if event.is_action_pressed("fire"):
+			_next_spectate(1)
+		if event.is_action_pressed("aim"):
+			_next_spectate(-1)
+	elif mode == "body" and alive:
+		if event.is_action_pressed("crouch"):
+			crouching = not crouching
+		if event.is_action_pressed("reload"):
+			if weapon().start_reload():
+				Assets.play3d("reload", global_position + Vector3.UP, -4.0, 18.0)
+		if event.is_action_pressed("primary"):
+			_switch(0)
+		if event.is_action_pressed("secondary"):
+			_switch(1)
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			var bi := (event as InputEventMouseButton).button_index
+			if bi == MOUSE_BUTTON_WHEEL_UP or bi == MOUSE_BUTTON_WHEEL_DOWN:
+				_switch(1 - current)
+		if event.is_action_pressed("melee") and busy_action == "":
+			melee()
+			_kick = 1.0
+		if event.is_action_pressed("gadget_unique"):
+			_use_gadget(op.unique)
+		if event.is_action_pressed("gadget_extra"):
+			_use_gadget(op.extra)
+		if event.is_action_pressed("vault"):
+			_try_vault()
+		if event.is_action_pressed("ping"):
+			_ping()
+		if event.is_action_pressed("fire") and not bool(weapon().data.auto):
+			_try_fire()
+
+
+func _switch(i: int) -> void:
+	if i == current:
+		return
+	switch_weapon(i)
+	_refresh_viewmodel()
+
+
+func _use_gadget(id: String) -> void:
+	if game.phase == "prep" and side == Catalog.Side.ATTACK:
+		return
+	var result: String = Gadgets.use(self, id)
+	if result != "":
+		say(result)
+
+
+func _toggle_view() -> void:
+	if not alive:
+		if side == Catalog.Side.DEFENSE:
+			mode = "cams" if mode == "dead" else "dead"
+			_apply_view()
+		return
+	if side == Catalog.Side.ATTACK:
+		if mode == "drone":
+			if game.phase == "prep":
+				return
+			mode = "body"
+		else:
+			if not is_instance_valid(drone) or not drone.call("is_alive"):
+				if gadget_count("drone") <= 0:
+					say("Plus de drone.")
+					return
+				use_gadget_charge("drone")
+				drone = Gadgets.throw_drone(self)
+			mode = "drone"
+	else:
+		mode = "cams" if mode == "body" else "body"
+	_apply_view()
+
+
+func enter_drone(d: Node3D) -> void:
+	drone = d
+	mode = "drone"
+	_apply_view()
+
+
+func leave_special_view() -> void:
+	if alive:
+		mode = "body"
+	else:
+		mode = "dead"
+	_apply_view()
+
+
+func _apply_view() -> void:
+	busy_action = ""
+	_interact_kind = ""
+	match mode:
+		"body":
+			cam.current = true
+			vm_layer.visible = true
+			cam.cull_mask = 0xFFFFF & ~(Assets.R_VIEWMODEL | Assets.R_SELF)
+		"drone":
+			vm_layer.visible = false
+			if is_instance_valid(drone):
+				drone.call("make_current")
+			Assets.play2d("camera_switch", -6.0)
+		"cams":
+			vm_layer.visible = false
+			game.cams_enter()
+			Assets.play2d("camera_switch", -6.0)
+		"dead":
+			vm_layer.visible = false
+			cam.current = true
+			cam.cull_mask = 0xFFFFF & ~Assets.R_VIEWMODEL
+	game.view_changed(self)
+
+
+# ---------------------------------------------------------------- per frame
+
+func _physics_process(delta: float) -> void:
+	if game == null or not game.running:
+		return
+	update_body(delta)
+	apply_gravity(delta)
+	var wish := Vector3.ZERO
+	if mode == "body" and alive and not _vaulting:
+		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		wish = (global_transform.basis * Vector3(input.x, 0, input.y))
+		var spd := move_speed()
+		var sprinting := Input.is_action_pressed("sprint") and input.y < -0.3 and not aiming and busy_action == ""
+		if sprinting:
+			spd *= 1.45
+			if crouching:
+				crouching = false
+		wish = wish.limit_length(1.0) * spd
+		aiming = Input.is_action_pressed("aim") and busy_action == "" and not sprinting
+		_lean_target = 0.0
+		if Input.is_action_pressed("lean_left") and not sprinting:
+			_lean_target = -1.0
+		elif Input.is_action_pressed("lean_right") and not sprinting:
+			_lean_target = 1.0
+		if Input.is_action_pressed("fire") and bool(weapon().data.auto):
+			_try_fire()
+		_update_interaction(delta)
+	else:
+		aiming = false
+		_lean_target = 0.0
+		if busy_action != "":
+			busy_action = ""
+	lean = move_toward(lean, _lean_target, delta * 5.0)
+	if _lean_target != 0.0 and _lean_blocked():
+		lean = move_toward(lean, 0.0, delta * 10.0)
+	var accel := 12.0 if is_on_floor() else 3.0
+	velocity.x = lerpf(velocity.x, wish.x, minf(accel * delta, 1.0))
+	velocity.z = lerpf(velocity.z, wish.z, minf(accel * delta, 1.0))
+	if not _vaulting:
+		move_and_slide()
+	if alive and game.is_in_wire(self):
+		slowed_until = game.clock + 0.2
+
+
+func _process(delta: float) -> void:
+	if game == null or not game.running:
+		return
+	ads = move_toward(ads, 1.0 if aiming else 0.0, delta * 7.0)
+	var eye := eye_height()
+	head.position = head.position.lerp(Vector3(lean * 0.32, eye, 0), minf(delta * 12.0, 1.0))
+	head.rotation = Vector3(pitch, 0, -lean * 0.17)
+	var base_fov := float(Assets.settings.fov)
+	cam.fov = lerpf(base_fov, base_fov / float(weapon().data.zoom), ads)
+	visual.aim_pitch = pitch
+	visual.visible = true
+	damage_flash = maxf(damage_flash - delta * 1.5, 0.0)
+	_update_viewmodel(delta)
+	if mode == "dead":
+		_update_spectate(delta)
+
+
+func _update_viewmodel(delta: float) -> void:
+	vm_cam.global_transform = cam.global_transform
+	var speed := Vector2(velocity.x, velocity.z).length()
+	_bob += delta * speed * 2.2
+	var bob := Vector3(sin(_bob) * 0.012, absf(cos(_bob)) * 0.014, 0) * clampf(speed / 3.5, 0.0, 1.0) * (1.0 - ads * 0.85)
+	_sway = _sway.lerp(Vector2.ZERO, minf(delta * 8.0, 1.0))
+	_kick = move_toward(_kick, 0.0, delta * 9.0)
+	var muzzle: Vector3 = vm_gun.get_meta("muzzle")
+	var ads_pos := Vector3(0.0, -muzzle.y - 0.045, -0.4)
+	var pos := VM_HIP.lerp(ads_pos, ads) + bob + Vector3(-_sway.x * 0.6, _sway.y * 0.6, _kick * 0.05)
+	var w := weapon()
+	if w.reloading():
+		var t := 1.0 - w.reload_left / float(w.data.reload)
+		pos += Vector3(0, -0.12 * sin(t * PI), 0)
+	if busy_action != "" or mode != "body":
+		pos += Vector3(0, -0.35, 0)
+	var rot := Basis(Vector3.RIGHT, _kick * 0.12 + (0.35 * sin((1.0 - w.reload_left / float(w.data.reload)) * PI) if w.reloading() else 0.0))
+	rot = rot * Basis(Vector3.FORWARD, _sway.x * 0.8)
+	vm_root.global_transform = cam.global_transform * Transform3D(rot, pos)
+
+
+func _lean_blocked() -> bool:
+	var space := get_world_3d().direct_space_state
+	var from := global_transform * Vector3(0, eye_height(), 0)
+	var to := global_transform * Vector3(lean * 0.45, eye_height(), 0)
+	var q := PhysicsRayQueryParameters3D.create(from, to, Assets.L_WORLD | Assets.L_BARRICADE, [get_rid()])
+	return not space.intersect_ray(q).is_empty()
+
+
+func _try_fire() -> void:
+	if not alive or busy_action != "" or mode != "body":
+		return
+	var w := weapon()
+	if w.ammo <= 0 and w.reload_left <= 0.0:
+		if w.start_reload():
+			Assets.play3d("reload", global_position + Vector3.UP, -4.0, 18.0)
+		else:
+			Assets.play2d("empty_click", -6.0)
+		return
+	if not w.can_fire():
+		return
+	var moving := clampf(Vector2(velocity.x, velocity.z).length() / 3.5, 0.0, 1.0)
+	var spread := lerpf(float(w.data.spread) * (1.0 + moving * 0.7), float(w.data.ads_spread), ads) + w.bloom * lerpf(1.0, 0.35, ads)
+	if crouching:
+		spread *= 0.8
+	var origin := cam.global_position
+	var ends := fire(origin, aim_direction(), spread)
+	Effects.muzzle_flash(vm_gun, vm_gun.get_meta("muzzle"), Assets.R_VIEWMODEL)
+	var muzzle_world: Vector3 = vm_gun.global_transform * (vm_gun.get_meta("muzzle") as Vector3)
+	for e in ends:
+		if randf() < 0.35:
+			Effects.tracer(muzzle_world, e)
+	_kick = 1.0
+	var rec := float(w.data.recoil) * lerpf(1.0, 0.75, ads) * (0.8 if crouching else 1.0)
+	pitch = clampf(pitch + deg_to_rad(rec * randf_range(0.8, 1.15)), -1.45, 1.45)
+	rotate_y(deg_to_rad(randf_range(-1.0, 1.0) * float(w.data.recoil_h)))
+
+
+func _try_vault() -> void:
+	if _vaulting or not is_on_floor():
+		return
+	var space := get_world_3d().direct_space_state
+	var fwd := forward()
+	var base := global_position
+	var knee := PhysicsRayQueryParameters3D.create(base + Vector3(0, 0.55, 0), base + Vector3(0, 0.55, 0) + fwd * 1.0, Assets.L_WORLD | Assets.L_BARRICADE, [get_rid()])
+	var knee_hit := space.intersect_ray(knee)
+	if knee_hit.is_empty():
+		return
+	var high := PhysicsRayQueryParameters3D.create(base + Vector3(0, 1.45, 0), base + Vector3(0, 1.45, 0) + fwd * 1.2, Assets.L_WORLD | Assets.L_BARRICADE, [get_rid()])
+	if not space.intersect_ray(high).is_empty():
+		return
+	var probe: Vector3 = knee_hit.position + fwd * 0.2 + Vector3(0, 1.0, 0)
+	var down := PhysicsRayQueryParameters3D.create(probe, probe - Vector3(0, 1.4, 0), Assets.L_WORLD | Assets.L_BARRICADE, [get_rid()])
+	var top_hit := space.intersect_ray(down)
+	var top: float = top_hit.position.y if not top_hit.is_empty() else base.y + 1.0
+	if top - base.y > 1.3:
+		return
+	_vaulting = true
+	var over: Vector3 = knee_hit.position + fwd * 0.75
+	over.y = top + 0.1
+	var tw := create_tween()
+	tw.tween_property(self, "global_position", Vector3(base.x, top + 0.15, base.z) + fwd * 0.2, 0.18)
+	tw.tween_property(self, "global_position", over, 0.22)
+	tw.tween_callback(func(): _vaulting = false)
+	Assets.play3d("vault", global_position, -4.0, 15.0)
+	game.make_noise(global_position, 12.0, self)
+
+
+func _ping() -> void:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + aim_direction() * 80.0, Assets.BULLET_MASK, hit_exclusions())
+	q.collide_with_areas = true
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return
+	var col: Object = hit.collider
+	if col is Area3D and (col as Area3D).has_meta("owner"):
+		var c := (col as Area3D).get_meta("owner") as Combatant
+		if c.side != side:
+			game.spot(c, 4.0, self)
+			return
+	game.add_ping(hit.position, side)
+
+
+# ---------------------------------------------------------------- interactions (hold F)
+
+func _update_interaction(delta: float) -> void:
+	var kind := ""
+	var target: Variant = null
+	var label := ""
+	var duration := 0.0
+	var bomb: Dictionary = game.bomb_near(global_position, 1.8)
+	if side == Catalog.Side.ATTACK:
+		if carries_defuser and not bomb.is_empty() and game.phase == "action" and not game.planted:
+			kind = "plant"
+			target = bomb
+			label = "Poser le désamorceur sur la bombe " + str(bomb.letter)
+			duration = 7.0
+	else:
+		if game.planted and game.defuser_node and is_instance_valid(game.defuser_node) and global_position.distance_to(game.defuser_node.global_position) < 1.8:
+			kind = "disable"
+			target = game.defuser_node
+			label = "Désactiver le désamorceur"
+			duration = 7.0
+		else:
+			var panel := _facing_panel()
+			if panel and game.reinforcements[side] > 0:
+				kind = "reinforce"
+				target = panel
+				label = "Renforcer le mur (%d restants)" % game.reinforcements[side]
+				duration = 1.5 if op_id == "rempart" else 3.0
+			else:
+				var slot: Dictionary = house.barricade_slot_near(global_position, 1.3)
+				if not slot.is_empty() and barricades_left > 0 and (slot.node == null or not is_instance_valid(slot.node) or (slot.node as Destructible).is_open()):
+					kind = "barricade"
+					target = slot
+					label = "Barricader (%d)" % barricades_left
+					duration = 1.5
+	interact_hint = ("Maintenir %s : %s" % [Assets.key_label("interact"), label]) if kind != "" else ""
+	if kind == "" or not Input.is_action_pressed("interact"):
+		if busy_action != "":
+			busy_action = ""
+		_interact_kind = ""
+		interact_progress = 0.0
+		interact_label = ""
+		return
+	if kind != _interact_kind or target != _interact_target:
+		_interact_kind = kind
+		_interact_target = target
+		_interact_time = 0.0
+		if kind == "plant":
+			Assets.play3d("plant_start", global_position, 0.0, 30.0)
+	busy_action = kind
+	crouching = kind in ["plant", "disable"]
+	_interact_time += delta
+	interact_progress = _interact_time / duration
+	interact_label = label
+	if kind == "plant" or kind == "disable":
+		game.make_noise(global_position, 14.0, self)
+	if _interact_time >= duration:
+		match kind:
+			"plant":
+				game.plant(self, target)
+			"disable":
+				game.disable(self)
+			"reinforce":
+				if (target as Destructible).can_reinforce():
+					game.reinforcements[side] -= 1
+					(target as Destructible).reinforce(global_position)
+					score += 10
+			"barricade":
+				house.place_barricade(target)
+				barricades_left -= 1
+		busy_action = ""
+		_interact_kind = ""
+		interact_progress = 0.0
+
+
+func _facing_panel() -> Destructible:
+	var space := get_world_3d().direct_space_state
+	var from := cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from + aim_direction() * INTERACT_RANGE, Assets.L_WORLD, [get_rid()])
+	var hit := space.intersect_ray(q)
+	if hit.is_empty() or not (hit.collider is Destructible):
+		return null
+	var d := hit.collider as Destructible
+	return d if d.can_reinforce() else null
+
+
+# ---------------------------------------------------------------- damage, death, spectating
+
+func on_damaged(_amount: float, attacker: Combatant) -> void:
+	damage_flash = 1.0
+	if attacker:
+		damage_dir = attacker.global_position - global_position
+	Assets.play2d("hurt", -4.0)
+
+
+func die(killer: Combatant, headshot := false) -> void:
+	super.die(killer, headshot)
+	mode = "dead"
+	_apply_view()
+	_next_spectate(1)
+
+
+func _next_spectate(dir: int) -> void:
+	var mates: Array = game.alive_of(side)
+	if mates.is_empty():
+		spectate_target = null
+		return
+	var i := mates.find(spectate_target)
+	spectate_target = mates[(i + dir + mates.size()) % mates.size()]
+
+
+func _update_spectate(_delta: float) -> void:
+	if spectate_target == null or not is_instance_valid(spectate_target) or not spectate_target.alive:
+		_next_spectate(1)
+		if spectate_target == null:
+			cam.global_position = global_position + Vector3(0, 3, 3)
+			return
+	var t := spectate_target
+	var yaw := t.rotation.y + _spectate_yaw
+	var back := Vector3(sin(yaw), 0, cos(yaw)) * 2.6
+	var target := t.global_position + Vector3(0, 1.6, 0)
+	var desired := target + back + Vector3(0, 0.5, 0)
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(target, desired, Assets.L_WORLD)
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		desired = (hit.position as Vector3).lerp(target, 0.15)
+	cam.global_position = desired
+	cam.look_at(target, Vector3.UP)
