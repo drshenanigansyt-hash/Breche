@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://p00s15ygw5am"
-path="res://.godot/imported/side_table_01_arm_1k.jpg-73585e573470f6fffdd881b39499ba33.ctex"
+path.s3tc="res://.godot/imported/side_table_01_arm_1k.jpg-73585e573470f6fffdd881b39499ba33.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/side_table_01/textures/side_table_01_arm_1k.jpg"
-dest_files=["res://.godot/imported/side_table_01_arm_1k.jpg-73585e573470f6fffdd881b39499ba33.ctex"]
+dest_files=["res://.godot/imported/side_table_01_arm_1k.jpg-73585e573470f6fffdd881b39499ba33.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

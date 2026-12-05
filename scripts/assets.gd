@@ -19,9 +19,7 @@ const R_DRONE := 8
 
 const PH := "res://assets/polyhaven/"
 const OWN := "res://assets/breche/"
-const GUNS := "res://assets/quaternius/guns/FBX/"
-const CHARS := "res://assets/quaternius/chars/Universal Base Characters[Standard]/"
-const UAL := "res://assets/quaternius/anim/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb"
+const OPERATOR := "res://assets/breche/operator.glb"
 
 var settings := {
 	"sensitivity": 0.12,
@@ -79,7 +77,9 @@ func key_label(action: String) -> String:
 		return "?"
 	var ev := events[0]
 	if ev is InputEventKey:
-		var code := DisplayServer.keyboard_get_keycode_from_physical((ev as InputEventKey).physical_keycode)
+		var code := (ev as InputEventKey).physical_keycode
+		if DisplayServer.get_name() != "headless":
+			code = DisplayServer.keyboard_get_keycode_from_physical(code)
 		return OS.get_keycode_string(code)
 	if ev is InputEventMouseButton:
 		return "Clic gauche" if (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT else "Clic droit"
@@ -176,8 +176,8 @@ func model(id: String) -> Node3D:
 	return scene(OWN + id + ".glb").instantiate()
 
 
-## Recolours the "Tint_Main" and "Tint_Accent" surfaces of an own model (team and operator colours).
-func tint(node: Node, main: Material, accent: Material = null) -> void:
+## Recolours the "Tint_Main", "Tint_Accent" and "Tint_Suit" surfaces of an own model (team and operator colours).
+func tint(node: Node, main: Material, accent: Material = null, suit: Material = null) -> void:
 	for n in node.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		for i in mi.mesh.get_surface_count():
@@ -188,6 +188,8 @@ func tint(node: Node, main: Material, accent: Material = null) -> void:
 				mi.set_surface_override_material(i, main)
 			elif accent != null and mat.resource_name.begins_with("Tint_Accent"):
 				mi.set_surface_override_material(i, accent)
+			elif suit != null and mat.resource_name.begins_with("Tint_Suit"):
+				mi.set_surface_override_material(i, suit)
 
 
 ## A Poly Haven model at real scale. With `collide`, a static box matching its bounds is added.
@@ -232,63 +234,55 @@ func _collect_aabb(n: Node, xf: Transform3D, acc: Array, is_root: bool) -> void:
 		_collect_aabb(c, t, acc, false)
 
 
-## Gun model, length normalised, barrel along -Z, centred on its bounding box.
-## Its metadata "muzzle" is the barrel tip in the returned node's space.
+## One of the game's own guns (tools/blender/build_weapons.py): origin in the fist on the grip, barrel
+## along -Z. Metadata: "muzzle", "sight" and "eject" (positions in the gun's space), "mag" and "action"
+## (the moving parts, Node3D at the gun's origin), "parts_rest" (their transforms at rest).
 func gun(weapon_id: String, render_layer := R_WORLD) -> Node3D:
-	var w: Dictionary = Catalog.WEAPONS[weapon_id]
-	var src: String = w.model
-	var inner: Node3D
-	if src.begins_with("q:"):
-		inner = scene(GUNS + src.substr(2) + ".fbx").instantiate()
-		_tune_gun_materials(inner)
-	else:
-		inner = scene("%smodels/%s/%s.gltf" % [PH, src.substr(3), src.substr(3)]).instantiate()
-	var box := aabb_of(inner)
-	var s: float = float(w.length) / maxf(box.size.x, 0.001)
-	var root := Node3D.new()
+	var root: Node3D = scene(OWN + "w_" + weapon_id + ".glb").instantiate()
 	root.name = "Gun_" + weapon_id
-	var pivot := Node3D.new()
-	root.add_child(pivot)
-	pivot.add_child(inner)
-	inner.position = -box.get_center()
-	pivot.scale = Vector3.ONE * s
-	pivot.rotation.y = PI / 2.0
-	var muzzle_y := box.size.y * 0.22 * s
-	root.set_meta("muzzle", Vector3(0, muzzle_y, -float(w.length) * 0.5))
-	root.set_meta("height", box.size.y * s)
+	for key in ["Muzzle", "Sight", "Eject"]:
+		var n := root.find_child("%s_%s" % [key, weapon_id], true, false) as Node3D
+		if n:
+			root.set_meta(key.to_lower(), relative_transform(root, n).origin)
+	for key in ["Mag", "Action"]:
+		var n := root.find_child("%s_%s" % [key, weapon_id], true, false) as Node3D
+		if n:
+			root.set_meta(key.to_lower(), n)
+	# Sight glass: clear on reflex sights (the reticle shows through), darker on a magnifying scope.
+	var scope := float(Catalog.WEAPONS[weapon_id].zoom) >= 2.0
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat and mat.resource_name.begins_with("W_Lens"):
+				mi.set_surface_override_material(i, _lens(scope))
 	set_render_layer(root, render_layer)
 	return root
 
 
-func _tune_gun_materials(n: Node) -> void:
-	if n is MeshInstance3D:
-		var mi := n as MeshInstance3D
-		for i in mi.mesh.get_surface_count():
-			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
-			if base == null:
-				continue
-			var key := "gun|" + base.resource_name + str(base.albedo_color)
-			if not _materials.has(key):
-				var m := base.duplicate() as StandardMaterial3D
-				var lname := base.resource_name.to_lower()
-				if lname.contains("wood"):
-					m.metallic = 0.0
-					m.roughness = 0.62
-				elif lname.contains("light") or lname == "metal":
-					m.metallic = 0.85
-					m.roughness = 0.32
-				else:
-					m.metallic = 0.55
-					m.roughness = 0.42
-				m.normal_enabled = true
-				m.normal_texture = tex("metal_plate_02", "nor_gl")
-				m.normal_scale = 0.35
-				m.uv1_triplanar = true
-				m.uv1_scale = Vector3.ONE * 3.0
-				_materials[key] = m
-			mi.set_surface_override_material(i, _materials[key])
-	for c in n.get_children():
-		_tune_gun_materials(c)
+func _lens(scope: bool) -> StandardMaterial3D:
+	var key := "lens|%s" % scope
+	if _materials.has(key):
+		return _materials[key]
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.12, 0.2, 0.26, 0.8) if scope else Color(0.45, 0.65, 0.75, 0.1)
+	m.roughness = 0.03
+	m.metallic = 0.2
+	m.metallic_specular = 1.0
+	_materials[key] = m
+	return m
+
+
+## Transform of `node` in the space of its ancestor `ancestor` (works outside the scene tree).
+func relative_transform(ancestor: Node, node: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var n: Node = node
+	while n != null and n != ancestor:
+		if n is Node3D:
+			t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
 
 
 func set_render_layer(n: Node, layer: int) -> void:
@@ -303,13 +297,14 @@ func set_render_layer(n: Node, layer: int) -> void:
 func anim_library() -> AnimationLibrary:
 	if _anim_lib:
 		return _anim_lib
-	var src: Node = scene(UAL).instantiate()
+	# The operator's own animations (tools/blender/build_operator.py); gestures and deaths play once.
+	var src: Node = scene(OPERATOR).instantiate()
 	var ap := src.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_anim_lib = AnimationLibrary.new()
 	for anim_name in ap.get_animation_list():
 		var a: Animation = ap.get_animation(anim_name)
-		if anim_name in ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Idle", "Crouch_Fwd", "Pistol_Aim_Neutral", "Pistol_Idle", "Fixing_Kneeling"]:
-			a.loop_mode = Animation.LOOP_LINEAR
+		var once := anim_name.begins_with("Reload") or anim_name in ["Throw", "Melee", "Hit", "Death_F", "Death_B"]
+		a.loop_mode = Animation.LOOP_NONE if once else Animation.LOOP_LINEAR
 		_anim_lib.add_animation(anim_name, a)
 	src.free()
 	return _anim_lib

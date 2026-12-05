@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvc3i2br3w32q"
-path="res://.godot/imported/metal_office_desk_diff_1k.jpg-3b2bd517538d0d87b8e355c2bba84079.ctex"
+path.s3tc="res://.godot/imported/metal_office_desk_diff_1k.jpg-3b2bd517538d0d87b8e355c2bba84079.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/metal_office_desk/textures/metal_office_desk_diff_1k.jpg"
-dest_files=["res://.godot/imported/metal_office_desk_diff_1k.jpg-3b2bd517538d0d87b8e355c2bba84079.ctex"]
+dest_files=["res://.godot/imported/metal_office_desk_diff_1k.jpg-3b2bd517538d0d87b8e355c2bba84079.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

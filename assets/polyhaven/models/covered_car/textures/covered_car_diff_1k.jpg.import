@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ckf8wygrb20dv"
-path="res://.godot/imported/covered_car_diff_1k.jpg-4215420e9aed7ef1a4432cbb0349dd03.ctex"
+path.s3tc="res://.godot/imported/covered_car_diff_1k.jpg-4215420e9aed7ef1a4432cbb0349dd03.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/covered_car/textures/covered_car_diff_1k.jpg"
-dest_files=["res://.godot/imported/covered_car_diff_1k.jpg-4215420e9aed7ef1a4432cbb0349dd03.ctex"]
+dest_files=["res://.godot/imported/covered_car_diff_1k.jpg-4215420e9aed7ef1a4432cbb0349dd03.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

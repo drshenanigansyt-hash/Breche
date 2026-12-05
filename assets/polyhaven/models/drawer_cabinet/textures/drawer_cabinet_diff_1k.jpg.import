@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dls3hj8y03xpf"
-path="res://.godot/imported/drawer_cabinet_diff_1k.jpg-8d182ab6050a821b06f7502796817f90.ctex"
+path.s3tc="res://.godot/imported/drawer_cabinet_diff_1k.jpg-8d182ab6050a821b06f7502796817f90.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/drawer_cabinet/textures/drawer_cabinet_diff_1k.jpg"
-dest_files=["res://.godot/imported/drawer_cabinet_diff_1k.jpg-8d182ab6050a821b06f7502796817f90.ctex"]
+dest_files=["res://.godot/imported/drawer_cabinet_diff_1k.jpg-8d182ab6050a821b06f7502796817f90.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

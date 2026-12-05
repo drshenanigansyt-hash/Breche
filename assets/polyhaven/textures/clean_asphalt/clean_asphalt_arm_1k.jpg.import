@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ddxbhn7x3ado6"
-path="res://.godot/imported/clean_asphalt_arm_1k.jpg-90acf466697e9a217f8edac2db0becf3.ctex"
+path.s3tc="res://.godot/imported/clean_asphalt_arm_1k.jpg-90acf466697e9a217f8edac2db0becf3.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/textures/clean_asphalt/clean_asphalt_arm_1k.jpg"
-dest_files=["res://.godot/imported/clean_asphalt_arm_1k.jpg-90acf466697e9a217f8edac2db0becf3.ctex"]
+dest_files=["res://.godot/imported/clean_asphalt_arm_1k.jpg-90acf466697e9a217f8edac2db0becf3.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

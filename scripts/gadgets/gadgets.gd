@@ -319,6 +319,8 @@ class Thrown extends Area3D:
 		vel = dir * (14.0 if kind == "impact" else 11.0) + Vector3.UP * 2.2 + user.velocity * 0.5
 		Assets.play3d("swing", global_position, -6.0, 15.0)
 		user.visual.action("throw")
+		if user.has_method("viewmodel_gesture"):
+			user.call("viewmodel_gesture", "Throw")
 
 	func _physics_process(delta: float) -> void:
 		age += delta

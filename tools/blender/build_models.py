@@ -182,12 +182,13 @@ def hexbolt(mesh, loc, rot=(0, 0, 0), r=0.0022):
 	mesh.cyl(r, 0.0016, Vector(loc) + off, rot, segs=6)
 
 
-def text_mesh(body, size, mat, coll, parent, matrix):
+def text_mesh(body, size, mat, coll, parent, matrix, resolution=12):
 	cu = bpy.data.curves.new("Text_" + body, "FONT")
 	cu.body = body
 	cu.size = size
 	cu.align_x = "CENTER"
 	cu.align_y = "CENTER"
+	cu.resolution_u = resolution
 	cu.extrude = 0.0001
 	cu.materials.append(mat)
 	tmp = bpy.data.objects.new("TmpText", cu)
@@ -215,6 +216,7 @@ def gmat(name, color, metal=0.0, rough=0.5, emit=None, strength=1.0):
 	b.inputs["Base Color"].default_value = (color[0], color[1], color[2], 1.0)
 	b.inputs["Metallic"].default_value = metal
 	b.inputs["Roughness"].default_value = rough
+	m.diffuse_color = (color[0], color[1], color[2], 1.0)
 	if emit is not None:
 		b.inputs["Emission Color"].default_value = (emit[0], emit[1], emit[2], 1.0)
 		b.inputs["Emission Strength"].default_value = strength
@@ -274,6 +276,34 @@ def make_materials():
 	})
 
 
+def register_finishes():
+	"""Map the original material palette to baked surface finishes."""
+	import gunkit as gk
+
+	cloth = {"main", "accent", "coyote", "webbing", "tape", "glove"}
+	polished = {"glass", "germanium", "visor"}
+	for key, mat in G.items():
+		shader = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+		color = tuple(shader.inputs["Base Color"].default_value[:3])
+		metal = shader.inputs["Metallic"].default_value
+		rough = shader.inputs["Roughness"].default_value
+		if key in polished or shader.inputs["Emission Strength"].default_value > 0:
+			# Preserve optical and emissive materials for the corresponding runtime surfaces.
+			continue
+		wear = tuple(min(0.9, v * 1.55 + 0.016) for v in color)
+		grain = "cast"
+		bump, edge = 0.14, 0.0007
+		if key in cloth:
+			grain, bump, edge = "cloth", 0.28, 0.0006
+		elif key in {"rubber", "leather", "sole"}:
+			grain, bump = "stipple", 0.22
+		elif metal >= 0.5:
+			grain, bump = "brushed", 0.085
+		gk.look(mat.name, color, metal, rough, wear, max(metal, 0.05), max(0.24, rough * 0.82),
+				0.53 if metal >= 0.5 else 0.31, grain, grain_scale=0.65, bump=bump, dirt=0.42,
+				rough_var=0.11, tone_var=0.19, edge_r=edge)
+
+
 # ---------------------------------------------------------------- models
 # Each builder receives (collection, root empty) and adds its parts under the root.
 
@@ -321,8 +351,8 @@ def drone(c, root):
 	for y in (-0.055, 0.055):
 		for t in (-0.012, 0.012):
 			hexbolt(bolts, Vector((0.1344, y, 0.0978)) + n * 0.0035 + u * t, (0, 52.4, 0))
-	text_mesh("BR-07", 0.011, g["stencil"], c, root, frame(Vector((0, 1, 0)), u, n, Vector((0.1344, 0.03, 0.0978)) + n * 0.0027 + u * 0.012))
-	Mesh().tube(bezier([(0.128, -0.07, 0.06), (0.16, -0.07, 0.06), (0.176, -0.058, 0.06), (0.176, 0.058, 0.06), (0.16, 0.07, 0.06), (0.128, 0.07, 0.06)], 4), 0.0055, 8).build("BumperBar", g["gunmetal"], c, root)
+	text_mesh("BR-07", 0.011, g["stencil"], c, root, frame(Vector((0, 1, 0)), u, n, Vector((0.1344, 0.03, 0.0978)) + n * 0.0027 + u * 0.012), resolution=2)
+	Mesh().tube(bezier([(0.128, -0.07, 0.06), (0.16, -0.07, 0.06), (0.176, -0.058, 0.06), (0.176, 0.058, 0.06), (0.16, 0.07, 0.06), (0.128, 0.07, 0.06)], 2), 0.0055, 6).build("BumperBar", g["gunmetal"], c, root)
 	Mesh().cyl(0.0085, 0.08, (0.177, 0, 0.06), (90, 0, 0), segs=16).build("BumperRubber", g["rubber"], c, root, 0.002, 1)
 	pods = Mesh()
 	lens = Mesh()
@@ -333,30 +363,29 @@ def drone(c, root):
 	pods.build("LightPods", g["plastic"], c, root, 0.002, 1)
 	lens.build("HeadlightLens", g["headlight"], c, root)
 	# Wheels.
-	tire = Mesh().torus(0.049, 0.011, (0, 0, 0), (90, 0, 0), 40, 10, sq=2.0)
+	tire = Mesh().torus(0.049, 0.011, (0, 0, 0), (90, 0, 0), 20, 6, sq=2.0)
 	tread = Mesh()
-	for k in range(22):
-		a = k / 22 * math.tau
+	for k in range(10):
+		a = k / 10 * math.tau
 		r_hat = Vector((math.cos(a), 0, math.sin(a)))
 		t_hat = Vector((-math.sin(a), 0, math.cos(a)))
 		for sgn in (-1, 1):
 			m = frame(t_hat, Vector((0, 1, 0)), r_hat, r_hat * 0.0615 + Vector((0, sgn * 0.0105, 0))) @ Euler((0, 0, math.radians(sgn * 24))).to_matrix().to_4x4()
 			tread.box_m(m, (0.013, 0.02, 0.008))
 	rim = Mesh()
-	rim.torus(0.0395, 0.0042, (0, 0.017, 0), (90, 0, 0), 40, 8)
-	rim.cyl(0.039, 0.006, (0, 0.011, 0), (90, 0, 0), segs=32)
-	rim.cyl(0.0395, 0.034, (0, -0.002, 0), (90, 0, 0), segs=32)
+	rim.cyl(0.0437, 0.006, (0, 0.017, 0), (90, 0, 0), segs=16, r2=0.039)
+	rim.cyl(0.0388, 0.034, (0, -0.002, 0), (90, 0, 0), segs=16)
 	for k in range(5):
 		a = k / 5 * math.tau + 0.3
 		r_hat = Vector((math.cos(a), 0, math.sin(a)))
 		t_hat = Vector((-math.sin(a), 0, math.cos(a)))
 		rim.box_m(frame(r_hat, Vector((0, 1, 0)), t_hat, r_hat * 0.025 + Vector((0, 0.0165, 0))), (0.028, 0.006, 0.0075))
-	hub = Mesh().cyl(0.0135, 0.012, (0, 0.02, 0), (90, 0, 0), segs=20)
+	hub = Mesh().cyl(0.0135, 0.012, (0, 0.02, 0), (90, 0, 0), segs=12)
 	for k in range(5):
 		a = k / 5 * math.tau
-		hexbolt(hub, (math.cos(a) * 0.0105, 0.0262, math.sin(a) * 0.0105), (-90, 0, 0), 0.0019)
-	cap = Mesh().cyl(0.0078, 0.004, (0, 0.0275, 0), (90, 0, 0), segs=16)
-	parts = [(tire, "rubber", 0.0, 1), (tread, "rubber", 0.0012, 1), (rim, "anod", 0.001, 1), (hub, "steel", 0.0, 1), (cap, "orange", 0.001, 1)]
+		hub.cyl(0.0019, 0.0016, (math.cos(a) * 0.0105, 0.027, math.sin(a) * 0.0105), (-90, 0, 0), segs=6)
+	cap = Mesh().cyl(0.0078, 0.004, (0, 0.0275, 0), (90, 0, 0), segs=12)
+	parts = [(tire, "rubber", 0.0, 1), (tread, "rubber", 0.0, 1), (rim, "anod", 0.0, 1), (hub, "steel", 0.0, 1), (cap, "orange", 0.0, 1)]
 	built = []
 	for mesh, mat, bev, segs in parts:
 		built.append(mesh.build("Wheel_" + mat, g[mat], c, root, bev, segs))
@@ -388,21 +417,21 @@ def drone(c, root):
 			phi = math.degrees(math.atan2(d.x, d.z))
 			susp.cyl(0.0024, 0.064, mid, (0, phi, 0), segs=8)
 			arms.cyl(0.0048, 0.03, mid + d * 0.012, (0, phi, 0), segs=12)
-			coil = [T(mid - d * 0.006, (0, phi, 0)) @ p for p in helix((0, 0, 0), 0.0068, 0.038, 7, "Z", 12)]
-			springs.tube(coil, 0.0011, 5)
+			coil = [T(mid - d * 0.006, (0, phi, 0)) @ p for p in helix((0, 0, 0), 0.0068, 0.038, 4, "Z", 4)]
+			springs.tube(coil, 0.0011, 3)
 	susp.build("SuspensionSteel", g["steel"], c, root)
 	arms.build("SuspensionArms", g["gunmetal"], c, root, 0.0012, 1)
 	springs.build("Springs", g["orange"], c, root)
 	# Retracted sensor mast and camera head.
 	sensor = Mesh()
-	sensor.cyl(0.026, 0.01, (0, 0, 0.133), segs=32)
+	sensor.cyl(0.026, 0.01, (0, 0, 0.133), segs=20)
 	for k in range(8):
 		a = k / 8 * math.tau
 		hexbolt(bolts, (math.cos(a) * 0.021, math.sin(a) * 0.021, 0.1383), r=0.0016)
 	sensor.build("TurretBase", g["gunmetal"], c, root, 0.0015, 1)
-	Mesh().cyl(0.018, 0.008, (0, 0, 0.142), segs=28).build("TurretCollar", g["anod"], c, root, 0.001, 1)
+	Mesh().cyl(0.018, 0.008, (0, 0, 0.142), segs=16).build("TurretCollar", g["anod"], c, root, 0.001, 1)
 	yoke = Mesh()
-	yoke.cyl(0.016, 0.006, (0, 0, 0.148), segs=24)
+	yoke.cyl(0.016, 0.006, (0, 0, 0.148), segs=16)
 	yoke.box((0.026, 0.074, 0.004), (0, 0, 0.1525))
 	for y in (-0.035, 0.035):
 		yoke.box((0.026, 0.004, 0.03), (0, y, 0.168))
@@ -424,21 +453,21 @@ def drone(c, root):
 	Mesh().box((0.03, 0.068, 0.0035), (0.04, 0, 0.0255), (0, -6, 0)).build("SunVisor", g["coyote"], c, head, 0.001, 1)
 	Mesh().box((0.004, 0.058, 0.04), (0.0435, 0, 0)).build("Bezel", g["plastic"], c, head, 0.0012, 1)
 	barrels = Mesh()
-	barrels.cyl(0.0165, 0.016, (0.053, -0.009, 0), (0, 90, 0), segs=32)
-	barrels.cyl(0.0152, 0.004, (0.0625, -0.009, 0), (0, 90, 0), segs=32)
-	barrels.cyl(0.0085, 0.012, (0.05, 0.017, 0.006), (0, 90, 0), segs=20)
+	barrels.cyl(0.0165, 0.016, (0.053, -0.009, 0), (0, 90, 0), segs=20)
+	barrels.cyl(0.0152, 0.004, (0.0625, -0.009, 0), (0, 90, 0), segs=20)
+	barrels.cyl(0.0085, 0.012, (0.05, 0.017, 0.006), (0, 90, 0), segs=12)
 	barrels.build("LensBarrels", g["anod"], c, head, 0.0008, 1)
 	knurl = Mesh().cyl(0.0172, 0.006, (0.0555, -0.009, 0), (0, 90, 0), segs=32)
-	for k in range(24):
-		a = k / 24 * math.tau
+	for k in range(8):
+		a = k / 8 * math.tau
 		knurl.box((0.0055, 0.0012, 0.0012), (0.0555, -0.009 + math.cos(a) * 0.0176, math.sin(a) * 0.0176), (math.degrees(a), 0, 0))
 	knurl.build("FocusRing", g["plastic"], c, head)
-	Mesh().sphere(0.0128, (0.0642, -0.009, 0), 24, (0.22, 1, 1)).build("MainLens", g["glass"], c, head)
+	Mesh().sphere(0.0128, (0.0642, -0.009, 0), 12, (0.22, 1, 1)).build("MainLens", g["glass"], c, head)
 	Mesh().cyl(0.0066, 0.0012, (0.0562, 0.017, 0.006), (0, 90, 0), segs=20).build("ThermalWindow", g["germanium"], c, head)
 	ir = Mesh()
 	for i in range(3):
 		for j in range(2):
-			ir.sphere(0.0021, (0.0457, 0.011 + i * 0.006, -0.009 - j * 0.0055), 8, (0.55, 1, 1))
+			ir.cyl(0.0021, 0.0022, (0.0457, 0.011 + i * 0.006, -0.009 - j * 0.0055), (0, 90, 0), segs=8)
 	ir.build("IRLeds", g["ir"], c, head)
 	Mesh().box((0.003, 0.044, 0.032), (-0.0315, 0, 0)).build("RearPanel", g["plastic"], c, head, 0.0008, 1)
 	# Rear deck.
@@ -452,7 +481,15 @@ def drone(c, root):
 	Mesh().cyl(0.0145, 0.008, (-0.07, -0.045, 0.1325), segs=28).build("GPSPuck", g["plastic"], c, root, 0.003, 2)
 	Mesh().cyl(0.002, 0.0012, (-0.03, -0.052, 0.1286), segs=8).build("LedGreen", g["led_green"], c, root)
 	Mesh().cyl(0.002, 0.0012, (-0.03, -0.045, 0.1286), segs=8).build("LedAmber", g["led_amber"], c, root)
-	bolts.build("Bolts", g["steel"], c, root)
+	hardware = bolts.build("Bolts", g["steel"], c, root)
+	decimate = hardware.modifiers.new("Hardware detail", "DECIMATE")
+	decimate.ratio = 0.18
+	# Sub-centimetre rounding comes from the baked bevel. Keep the two largest shell bevels.
+	for obj in c.all_objects:
+		if obj.type == "MESH" and obj.name not in {"Hull", "CamBody"}:
+			for modifier in list(obj.modifiers):
+				if modifier.type == "BEVEL":
+					obj.modifiers.remove(modifier)
 
 
 def frag(c, root):
@@ -531,7 +568,7 @@ def breach_strip(c, root):
 	tape = Mesh()
 	for i in range(8):
 		tape.box((0.022, 0.036, 0.058), (-0.4375 + i * 0.125, 0.017, 0))
-	tape.build("Tape", g["tape"], c, root, 0.002, 1)
+	tape.build("Tape", g["tape"], c, root, 0.002, 4)
 	Mesh().cyl(0.0042, 1.0, (0, 0.036, 0.012), (0, 90, 0), segs=8).build("DetCord", g["det_cord"], c, root)
 	caps = Mesh()
 	for i in range(4):
@@ -574,8 +611,8 @@ def breach_pack(c, root):
 	for x in (-0.12, 0.12):
 		tape.box((0.035, 0.059, 0.264), (x, 0.0275, 0))
 	tape.box((0.364, 0.059, 0.035), (0, 0.0275, 0.0))
-	tape.build("Tape", g["tape"], c, root, 0.002, 1)
-	Mesh().tube(bezier([(-0.16, 0.058, 0.1), (-0.06, 0.062, 0.06), (0.05, 0.06, 0.09), (0.16, 0.058, 0.05)], 6), 0.0045, 8).build("DetCord", g["det_cord"], c, root)
+	tape.build("Tape", g["tape"], c, root, 0.002, 4)
+	Mesh().tube(bezier([(-0.16, 0.058, 0.1), (-0.06, 0.062, 0.06), (0.05, 0.06, 0.09), (0.16, 0.058, 0.05)], 9), 0.0045, 12).build("DetCord", g["det_cord"], c, root)
 	Mesh().box((0.08, 0.004, 0.03), (0.0, 0.058, -0.08)).build("Label", g["safety"], c, root)
 
 
@@ -704,6 +741,15 @@ def tripwire_emitter(c, root):
 	Mesh().cyl(0.0035, 0.003, (0.0235, 0.0, -0.025), (0, 90, 0), segs=10).build("Led", g["led_red"], c, root)
 	Mesh().cyl(0.012, 0.02, (0, 0, -0.054), segs=16).build("BatteryCap", g["plastic"], c, root, 0.002, 1)
 	Mesh().cyl(0.0012, 0.05, (-0.012, 0.015, 0.07), segs=6).build("Antenna", g["plastic"], c, root)
+	bolts = Mesh()
+	ribs = Mesh()
+	for y in (-0.018, 0.018):
+		for z in (-0.033, 0.033):
+			hexbolt(bolts, (0.022, y, z), (0, 90, 0), 0.0019)
+	for z in (-0.033, -0.026, -0.019, -0.012, -0.005):
+		ribs.box((0.031, 0.0025, 0.003), (-0.002, 0.028, z))
+	bolts.build("FaceFasteners", g["steel_dark"], c, root)
+	ribs.build("GripRibs", g["rubber"], c, root, 0.0007, 2)
 
 
 def bomb(c, root):
@@ -776,8 +822,8 @@ def defuser(c, root):
 def helmet(c, root):
 	"""Helmet shell. Origin at the base of the dome, as the game attaches it."""
 	g = G
-	Mesh().dome(0.118, (0, 0, 0), 32, (1, 1.12, 0.95)).build("Shell", g["main"], c, root)
-	inner = Mesh().dome(0.112, (0, 0, -0.001), 24, (1, 1.12, 0.91))
+	Mesh().dome(0.118, (0, 0, 0), 32, (1, 1.12, 0.78)).build("Shell", g["main"], c, root)
+	inner = Mesh().dome(0.112, (0, 0, -0.001), 24, (1, 1.12, 0.74))
 	bmesh.ops.reverse_faces(inner.bm, faces=inner.bm.faces[:])
 	inner.build("Liner", g["webbing"], c, root)
 	Mesh().torus(0.116, 0.0055, (0, 0, 0.002), seg=48, ring=8, scale=(1, 1.12, 1)).build("Rim", g["main"], c, root)
@@ -786,22 +832,22 @@ def helmet(c, root):
 		rails.box((0.008, 0.09, 0.014), (s * 0.113, 0.0, 0.032), (0, s * -18, 0))
 	rails.build("Rails", g["polymer"], c, root, 0.002, 1)
 	mount = Mesh()
-	mount.box((0.04, 0.014, 0.032), (0, 0.126, 0.05), (-25, 0, 0))
-	mount.box((0.022, 0.02, 0.012), (0, 0.137, 0.034))
+	mount.box((0.04, 0.014, 0.032), (0, 0.128, 0.045), (-25, 0, 0))
+	mount.box((0.022, 0.02, 0.012), (0, 0.137, 0.03))
 	mount.build("NVGMount", g["polymer"], c, root, 0.002, 1)
-	Mesh().box((0.06, 0.04, 0.004), (0, -0.03, 0.111), (12, 0, 0)).build("Patch", g["accent"], c, root, 0.001, 1)
+	Mesh().box((0.06, 0.04, 0.004), (0, -0.03, 0.093), (12, 0, 0)).build("Patch", g["accent"], c, root, 0.001, 1)
 	straps = Mesh()
 	for s in (-1, 1):
 		straps.box((0.006, 0.018, 0.06), (s * 0.11, 0.0, -0.028))
 	straps.build("Straps", g["webbing"], c, root)
 	goggle = Mesh()
-	goggle.box((0.17, 0.018, 0.034), (0, 0.13, -0.006))
+	goggle.box((0.17, 0.018, 0.034), (0, 0.128, -0.03))
 	goggle.build("GoggleFrame", g["polymer"], c, root, 0.006, 2)
 	lenses = Mesh()
 	for s in (-1, 1):
-		lenses.box((0.066, 0.004, 0.024), (s * 0.039, 0.1395, -0.006), (0, 0, s * -8))
+		lenses.box((0.066, 0.004, 0.024), (s * 0.039, 0.1375, -0.03), (0, 0, s * -8))
 	lenses.build("GoggleLenses", g["visor"], c, root, 0.003, 1)
-	Mesh().torus(0.118, 0.004, (0, 0, -0.006), seg=48, ring=6, sq=2.0, scale=(1, 1.1, 1)).build("GoggleStrap", g["webbing"], c, root)
+	Mesh().torus(0.1, 0.004, (0, 0.012, -0.03), seg=48, ring=6, sq=2.0, scale=(1, 1.2, 1)).build("GoggleStrap", g["webbing"], c, root)
 
 
 def vest(c, root):
@@ -955,12 +1001,51 @@ MODELS = [
 
 # ---------------------------------------------------------------- export and preview
 
+# These assets were originally published from individual builds. Keep their
+# node names even when a different collection takes the same name first.
+LEGACY_NAMES = {
+	"shield": {"Bolts", "HazardBand", "HazardStripes"},
+	"bomb": {"ControlBox", "Keys", "Led", "Ribs", "Screen", "Straps"},
+	"helmet": {"Straps"},
+	"boot": {"Collar"},
+	"armband": {"Band", "Patch.001"},
+}
+
+
 def export(c):
+	import gunkit as gk
+
 	vl = bpy.context.view_layer
 	vl.active_layer_collection = vl.layer_collection.children[c.name]
 	path = os.path.join(OUT, c.name + ".glb")
-	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_active_collection=True,
-							  export_apply=True, export_yup=True, export_cameras=False, export_lights=False)
+	triangulation = gk.export_tangents(c.all_objects)
+	renamed = []
+	materials = {slot.material for obj in c.all_objects for slot in obj.material_slots if slot.material}
+
+	def export_name(block, name, registry):
+		if block.name == name:
+			return
+		source = registry.get(name)
+		if source:
+			renamed.append((source, source.name))
+			source.name = "_ExportSource_" + name
+		renamed.append((block, block.name))
+		block.name = name
+
+	try:
+		for mat in materials:
+			if name := mat.get("breche_export_name"):
+				export_name(mat, name, bpy.data.materials)
+		parts = {obj.name.split(".")[0]: obj for obj in c.all_objects}
+		for name in sorted(LEGACY_NAMES.get(c.name, ())):
+			export_name(parts[name.split(".")[0]], name, bpy.data.objects)
+		bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_active_collection=True, export_tangents=True,
+								  export_apply=True, export_yup=True, export_cameras=False, export_lights=False)
+	finally:
+		for mat, name in reversed(renamed):
+			mat.name = name
+		for obj, modifier in triangulation:
+			obj.modifiers.remove(modifier)
 	return path
 
 
@@ -984,65 +1069,31 @@ def stats(c):
 	return tris, hi - lo, lo
 
 
-def preview(built):
-	"""Contact sheet of every model, rendered with Cycles on the CPU."""
-	scn = bpy.context.scene
-	cols = 6
-	spacing = 0.9
-	for i, (c, root, size, low) in enumerate(built):
-		k = min(0.55 / max(size.x, size.y, size.z, 0.05), 4.0)
-		root.scale = root.scale * k
-		root.location = ((i % cols - (cols - 1) / 2) * spacing, (i // cols) * spacing, -low.z * k)
-	floor = Mesh()
-	bmesh.ops.create_grid(floor.bm, x_segments=1, y_segments=1, size=6.0)
-	floor.build("Floor", gmat("P_Floor", (0.18, 0.18, 0.19), 0.0, 0.8), scn.collection, None, smooth=False)
-	floor_obj = bpy.data.objects["Floor"]
-	floor_obj.location = (0, 1.2, 0)
-	key = bpy.data.lights.new("Key", "AREA")
-	key.energy = 900
-	key.size = 3.0
-	ko = bpy.data.objects.new("Key", key)
-	scn.collection.objects.link(ko)
-	ko.location = (2.0, 5.5, 5.0)
-	ko.rotation_euler = (Vector((0, 1.3, 0)) - ko.location).to_track_quat("-Z", "Y").to_euler()
-	rim = bpy.data.lights.new("Rim", "AREA")
-	rim.energy = 500
-	rim.size = 4.0
-	ro = bpy.data.objects.new("Rim", rim)
-	scn.collection.objects.link(ro)
-	ro.location = (-2.5, -2.5, 3.0)
-	ro.rotation_euler = (Vector((0, 1.3, 0)) - ro.location).to_track_quat("-Z", "Y").to_euler()
-	world = bpy.data.worlds.new("PreviewWorld")
-	world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.03, 0.032, 0.036, 1)
-	scn.world = world
-	cam_data = bpy.data.cameras.new("PreviewCam")
-	cam_data.lens = 40
-	cam = bpy.data.objects.new("PreviewCam", cam_data)
-	scn.collection.objects.link(cam)
-	rows = (len(built) + cols - 1) // cols
-	target = Vector((0, (rows - 1) * spacing / 2, 0.15))
-	cam.location = target + Vector((0, 5.6, 3.4))
-	cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
-	scn.camera = cam
-	scn.render.engine = "CYCLES"
-	scn.cycles.device = "CPU"
-	scn.cycles.samples = 48
-	scn.cycles.use_denoising = True
-	scn.render.resolution_x, scn.render.resolution_y = 1800, 1100
-	scn.view_settings.view_transform = "AgX"
-	scn.render.filepath = os.path.join(BUILD, "breche_models.png")
-	bpy.ops.render.render(write_still=True)
-
-
 def main():
+	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+	import gunkit as gk
+	from asset_preview import sheet
+
 	argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 	want = [a for a in argv if not a.startswith("--")]
 	do_preview = "--no-preview" not in argv
+	stats_only = "--stats-only" in argv
 	os.makedirs(OUT, exist_ok=True)
 	os.makedirs(BUILD, exist_ok=True)
+	blend_path = os.path.join(BUILD, "breche_models.blend")
+	if "--reexport" in argv:
+		bpy.ops.wm.open_mainfile(filepath=blend_path)
+		for name, _ in MODELS:
+			if not want or name in want:
+				c = bpy.data.collections[name]
+				print("REEXPORTED", export(c), flush=True)
+		return
 	for o in list(bpy.data.objects):
 		bpy.data.objects.remove(o, do_unlink=True)
 	make_materials()
+	do_bake = not stats_only and "--no-bake" not in argv
+	if do_bake:
+		register_finishes()
 	scn = bpy.context.scene
 	built = []
 	for name, fn in MODELS:
@@ -1054,15 +1105,23 @@ def main():
 		c.objects.link(root)
 		fn(c, root)
 		bpy.context.view_layer.update()
+		if stats_only:
+			tris, size, low = stats(c)
+			print("MODEL", name, tris, tuple(size), tuple(low), flush=True)
+			continue
+		if do_bake:
+			gk.bake_gun(c, root, 1024, os.path.join(BUILD, "model_textures"), preserve_objects=True, samples=16)
 		path = export(c)
 		tris, size, low = stats(c)
-		print("MODEL %-18s %6d tris  %.2f x %.2f x %.2f m  %s (%d KB)" % (name, tris, size.x, size.y, size.z, os.path.basename(path), os.path.getsize(path) // 1024))
+		print("MODEL %-18s %6d tris  %.3f x %.3f x %.3f m  %s (%d KB)" % (name, tris, size.x, size.y, size.z, os.path.basename(path), os.path.getsize(path) // 1024), flush=True)
 		built.append((c, root, size, low))
-	bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BUILD, "breche_models.blend"))
+	if stats_only:
+		return
+	bpy.ops.wm.save_as_mainfile(filepath=blend_path)
 	if do_preview and built:
-		preview(built)
-		print("PREVIEW", os.path.join(BUILD, "breche_models.png"))
+		sheet(built, "breche_models", columns=6, size=(390, 320))
 	print("BUILD DONE", len(built))
 
 
-main()
+if __name__ == "__main__":
+	main()

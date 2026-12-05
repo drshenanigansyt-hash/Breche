@@ -5,14 +5,15 @@ extends Node3D
 ##   match     a whole match between bots, sped up, with screenshots and a summary
 ##   play      the player in attack: drone, first person, aiming, breaching charge, bots seen from the front
 ##   play_def  the player in defense: reinforcement, cameras
+##   fps       first-person arms with every gun: hip, aim, shot, reload, throw (build/screens/fps_<id>_*.png)
 ##   menu      main menu, options, controls, operator selection
 ##   nav       paths from both attacker spawns to every bomb
 ##   models    the game's own models (tools/blender/build_models.py) and an operator in full gear
 ## Always quits by itself (real-time limit per mode).
 
-const LIMITS := {"map": 120.0, "nav": 60.0, "match": 600.0, "play": 150.0, "play_def": 150.0, "menu": 90.0, "models": 90.0}
+const LIMITS := {"map": 120.0, "nav": 60.0, "match": 600.0, "play": 150.0, "play_def": 150.0, "fps": 150.0, "menu": 90.0, "models": 90.0}
 const OWN_MODELS := ["drone", "frag", "impact", "sonar", "breach_detonator", "breach_pack", "tripwire_emitter",
-	"defuser", "bomb", "helmet", "vest", "pouch", "backpack", "kneepad", "boot", "armband", "vm_sleeve", "vm_glove"]
+	"defuser", "bomb", "helmet", "vest", "pouch", "backpack", "kneepad", "boot", "armband"]
 const MAP_SHOTS := [
 	["exterieur_rue", Vector3(26.0, 9.0, 34.0), Vector3(9.0, 2.5, 8.0)],
 	["exterieur_jardin", Vector3(-6.0, 7.0, -14.0), Vector3(10.0, 2.0, 6.0)],
@@ -31,6 +32,11 @@ var _result := {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_start_ms = Time.get_ticks_msec()
+	# Tests run silently (also start them with --audio-driver Dummy).
+	AudioServer.set_bus_mute(0, true)
+	# Without a window nothing waits for the screen: frames at the usual pace, so waits keep their length.
+	if DisplayServer.get_name() == "headless":
+		Engine.max_fps = 60
 	var args := OS.get_cmdline_user_args()
 	_mode = args[0] if args.size() > 0 else "map"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/screens"))
@@ -43,6 +49,8 @@ func _ready() -> void:
 			await _play_test(Catalog.Side.ATTACK)
 		"play_def":
 			await _play_test(Catalog.Side.DEFENSE)
+		"fps":
+			await _fps_test()
 		"menu":
 			await _menu_test()
 		"nav":
@@ -53,6 +61,10 @@ func _ready() -> void:
 			push_error("Unknown mode: " + _mode)
 	print("RUNNER DONE ", _mode)
 	Engine.time_scale = 1.0
+	# Sounds still playing would hold their streams past exit (reported as leaks).
+	for n in get_tree().root.find_children("*", "AudioStreamPlayer3D", true, false) + get_tree().root.find_children("*", "AudioStreamPlayer", true, false):
+		(n as Node).queue_free()
+	await _frames(3)
 	get_tree().quit()
 
 
@@ -74,6 +86,8 @@ func _frames(n: int) -> void:
 
 func _shot(file: String) -> void:
 	await _frames(6)
+	if DisplayServer.get_name() == "headless":
+		return  # no rendering: logic and script errors only (tools/run_tests.py)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("res://build/screens/%s.png" % file)
 	print("screenshot ", file)
@@ -236,6 +250,75 @@ func _play_test(side: int) -> void:
 	await _frames(5)
 
 
+# ---------------------------------------------------------------- first-person arms
+
+func _wait_real(seconds: float) -> void:
+	var t0 := _real()
+	while _real() - t0 < seconds:
+		await get_tree().process_frame
+
+
+func _fps_test() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.round_select.connect(func(_info): m.begin_round({"op": "torche", "primary": Catalog.OPERATORS["torche"].primaries[0], "spawn": "Rue", "site": 0}))
+	m.start({"side": Catalog.Side.ATTACK, "difficulty": 0, "prep_time": 1.0, "action_time": 120.0})
+	await _wait_until(func(): return m.running and m.phase == "action" and m.player != null, 40.0)
+	var p := m.player
+	if p == null:
+		push_error("fps: no player")
+		return
+	p.call("leave_special_view")
+	# Bots stand still: only the arms are under test.
+	for c in m.alive_of(Catalog.Side.ATTACK) + m.alive_of(Catalog.Side.DEFENSE):
+		if c is Bot:
+			(c as Node).process_mode = Node.PROCESS_MODE_DISABLED
+	await _frames(10)
+	for id in ["fa9", "k21", "pm45", "cal12", "v762", "p9", "m44"]:
+		p.global_position = Vector3(5.0, 0.05, 17.0)
+		p.rotation.y = 0.0
+		p.pitch = -0.04
+		p.health = p.max_health
+		p.weapons[p.current] = Weapon.new(id)
+		p.call("_refresh_viewmodel")
+		await _wait_real(0.12)
+		await _shot("fps_%s_draw" % id)
+		await _wait_real(0.8)
+		await _shot("fps_%s_hip" % id)
+		Input.action_press("aim")
+		await _wait_real(0.6)
+		await _shot("fps_%s_ads" % id)
+		Input.action_release("aim")
+		await _wait_real(0.4)
+		p.weapon().cooldown = 0.0
+		p.call("_try_fire")
+		if id in ["cal12", "v762"]:
+			await _wait_real(0.3)
+		await _shot("fps_%s_fire" % id)
+		await _wait_real(1.3)
+		p.weapon().ammo = 0
+		p.weapon().start_reload()
+		await _wait_real(float(p.weapon().data.reload) * 0.4)
+		await _shot("fps_%s_reload" % id)
+		await _wait_until(func(): return not p.weapon().reloading(), 6.0)
+		await _wait_real(0.3)
+	p.call("viewmodel_gesture", "Throw")
+	await _wait_real(0.35)
+	await _shot("fps_throw")
+	p.call("_vm_play", "Melee")
+	await _wait_real(0.2)
+	await _shot("fps_melee")
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	await _wait_real(0.6)
+	await _shot("fps_sprint")
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	print("player health %.0f, mode %s" % [p.health, p.mode])
+	m.queue_free()
+	await _frames(5)
+
+
 # ---------------------------------------------------------------- menus
 
 func _menu_test() -> void:
@@ -340,6 +423,7 @@ func _models_test() -> void:
 	op.position = Vector3(0, 0, 16)
 	add_child(op)
 	op.build(Color(0.32, 0.3, 0.24), Color(0.85, 0.35, 0.1), false)
+	op.set_weapon(Catalog.WEAPONS.keys()[0])
 	await _frames(10)
 	cam.look_at_from_position(op.position + Vector3(0.6, 1.3, -2.2), op.position + Vector3(0, 1.0, 0), Vector3.UP)
 	await _shot("models_operator_front")
@@ -347,6 +431,23 @@ func _models_test() -> void:
 	await _shot("models_operator_back")
 	cam.look_at_from_position(op.position + Vector3(0.25, 1.75, -0.75), op.position + Vector3(0, 1.55, 0), Vector3.UP)
 	await _shot("models_operator_head")
+	cam.look_at_from_position(op.position + Vector3(2.2, 1.3, -0.3), op.position + Vector3(0, 1.0, 0), Vector3.UP)
+	await _shot("models_operator_side")
+	# A second operator: female body, pistol, crouched.
+	var op2 := CharacterVisual.new()
+	op2.position = Vector3(0, 0, 20)
+	add_child(op2)
+	op2.build(Color(0.25, 0.3, 0.36), Color(0.2, 0.6, 0.9), true)
+	var pistol := ""
+	for id in Catalog.WEAPONS:
+		if float(Catalog.WEAPONS[id].length) < 0.4:
+			pistol = id
+	op2.set_weapon(pistol)
+	for i in 30:
+		op2.update_anim(Vector2.ZERO, true, "", true)
+		await get_tree().process_frame
+	cam.look_at_from_position(op2.position + Vector3(1.4, 1.0, -1.6), op2.position + Vector3(0, 0.7, 0), Vector3.UP)
+	await _shot("models_operator_pistol")
 
 
 # ---------------------------------------------------------------- navigation

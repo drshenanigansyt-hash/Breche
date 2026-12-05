@@ -190,7 +190,9 @@ func _draw_body(vp: Vector2, p: Player) -> void:
 	var c := vp * 0.5
 	var w := p.weapon()
 	var cam := p.cam
-	if p.ads < 0.6:
+	if p.scoped():
+		_draw_scope(vp)
+	elif p.ads < 0.6:
 		var moving := clampf(Vector2(p.velocity.x, p.velocity.z).length() / 3.5, 0.0, 1.0)
 		var spread := float(w.data.spread) * (1.0 + moving * 0.7) + w.bloom
 		var gap := 5.0 + spread * vp.y / cam.fov
@@ -214,6 +216,25 @@ func _draw_body(vp: Vector2, p: Player) -> void:
 		_canvas.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(p.interact_progress, 0.0, 1.0), r.size.y)), GOLD)
 	elif p.interact_hint != "":
 		_center_text(c.x, c.y + 120, p.interact_hint, 16, Color(1, 1, 1, 0.95))
+
+
+## Looking through a rifle scope: black around a round field, fine cross and stadia lines.
+func _draw_scope(vp: Vector2) -> void:
+	var c := vp * 0.5
+	var r := vp.y * 0.46
+	var far := vp.length()
+	_canvas.draw_arc(c, r + far * 0.5, 0.0, TAU, 96, Color.BLACK, far)
+	_canvas.draw_arc(c, r - 6.0, 0.0, TAU, 96, Color(0, 0, 0, 0.35), 14.0)
+	var ink := Color(0.02, 0.02, 0.02, 0.95)
+	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN]:
+		_canvas.draw_line(c + d * r * 0.22, c + d * r, ink, 5.0)
+	_canvas.draw_line(c + Vector2.UP * r * 0.22, c + Vector2.UP * r, ink, 2.0)
+	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		_canvas.draw_line(c + d * 2.0, c + d * r * 0.22, ink, 1.2)
+	for i in range(1, 4):
+		var y := c.y + r * 0.055 * i
+		_canvas.draw_line(Vector2(c.x - 6.0, y), Vector2(c.x + 6.0, y), ink, 1.2)
+	_canvas.draw_circle(c, 1.6, Color(0.9, 0.15, 0.1, 0.9))
 
 
 func _draw_drone(vp: Vector2, p: Player) -> void:
@@ -315,6 +336,9 @@ func _marker(cam: Camera3D, pos: Vector3, label: String, col: Color, kind: Strin
 	var sp := cam.unproject_position(pos)
 	var dist := cam.global_position.distance_to(pos)
 	if kind == "ally" and dist > 45.0:
+		return
+	# Right at the camera the projection blows up (and the polygons fail to triangulate).
+	if dist < 0.3 or not sp.is_finite() or absf(sp.x) > 20000.0 or absf(sp.y) > 20000.0:
 		return
 	match kind:
 		"enemy":

@@ -3,5 +3,7 @@ build/
 assets/_zips/
 *.tmp
 
-# Unused by the game (hair is hidden under helmets).
-assets/quaternius/chars/*/Hairstyles/
+__pycache__/
+
+# Written by tools/run_tests.py while it runs (window without focus, off-screen).
+override.cfg

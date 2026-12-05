@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cotnycm35u6wa"
-path="res://.godot/imported/Armchair_01_diff_1k.jpg-14452407f7aedad36d503c13e3391484.ctex"
+path.s3tc="res://.godot/imported/Armchair_01_diff_1k.jpg-14452407f7aedad36d503c13e3391484.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/ArmChair_01/textures/Armchair_01_diff_1k.jpg"
-dest_files=["res://.godot/imported/Armchair_01_diff_1k.jpg-14452407f7aedad36d503c13e3391484.ctex"]
+dest_files=["res://.godot/imported/Armchair_01_diff_1k.jpg-14452407f7aedad36d503c13e3391484.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

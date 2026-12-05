@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6w36swpwp7b5"
-path="res://.godot/imported/mounted_fluorescent_lights_emission_1k.jpg-f68bf8f5eeac9f444203bdb8ab32012b.ctex"
+path.s3tc="res://.godot/imported/mounted_fluorescent_lights_emission_1k.jpg-f68bf8f5eeac9f444203bdb8ab32012b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/mounted_fluorescent_lights/textures/mounted_fluorescent_lights_emission_1k.jpg"
-dest_files=["res://.godot/imported/mounted_fluorescent_lights_emission_1k.jpg-f68bf8f5eeac9f444203bdb8ab32012b.ctex"]
+dest_files=["res://.godot/imported/mounted_fluorescent_lights_emission_1k.jpg-f68bf8f5eeac9f444203bdb8ab32012b.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

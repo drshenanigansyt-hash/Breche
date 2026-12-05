@@ -2,8 +2,11 @@ class_name Player
 extends Combatant
 ## The human operator: first-person body, viewmodel, interactions, drone and camera views.
 
-const VM_HIP := Vector3(0.2, -0.215, -0.5)
 const INTERACT_RANGE := 1.7
+## Bone frame (glTF) to gun frame (barrel along -Z, +Y up), as on the third-person body.
+const BONE_TO_GUN := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0))
+## What each gun throws out of its ejection port, and when (seconds after the shot).
+const EJECTS := {"cal12": ["fx_shell", 0.3], "v762": ["fx_casing", 0.55], "m44": []}
 
 var mode := "body"  # body, drone, cams, dead
 var head: Node3D
@@ -12,6 +15,8 @@ var vm_cam: Camera3D
 var vm_root: Node3D
 var vm_gun: Node3D
 var vm_layer: CanvasLayer
+var vm_arms: Node3D
+var vm_tree: AnimationTree
 var pitch := 0.0
 var ads := 0.0
 var barricades_left := 2
@@ -35,6 +40,16 @@ var _interact_time := 0.0
 var _vaulting := false
 var _lean_target := 0.0
 var _spectate_yaw := 0.0
+var _sprinting := false
+var _sprint := 0.0
+var _lower := 0.0
+var _vm_was_reloading := false
+var _vm_skel: Skeleton3D
+var _vm_bones := {}  # bone name -> BoneAttachment3D
+var _vm_parts: Array[Node] = []  # gun pieces moved onto the magazine and action bones
+var _vm_lib: AnimationLibrary
+var _vm_clip := ""
+var _vm_clip_end := 0.0
 
 
 func _ready() -> void:
@@ -81,30 +96,118 @@ func _build_viewmodel() -> void:
 	vm_root.name = "Viewmodel"
 	add_child(vm_root)
 	vm_root.top_level = true
+	# First-person arms (tools/blender/build_fp.py): armature space is the camera's, so the rig
+	# sits at the origin of vm_root, which follows the camera.
+	vm_arms = Assets.model("fp_arms")
+	vm_root.add_child(vm_arms)
+	var suit: Color = game.suit_color(side)
+	Assets.tint(vm_arms, Assets.flat(suit.darkened(0.45), 0.8), Assets.flat(Color(op.color), 0.6), Assets.flat(suit, 0.9))
+	for mi in vm_arms.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).extra_cull_margin = 2.0
+	_vm_skel = vm_arms.find_child("Skeleton3D", true, false) as Skeleton3D
+	for bone in ["weapon", "gun_mag", "gun_action"]:
+		var att := BoneAttachment3D.new()
+		att.bone_name = bone
+		_vm_skel.add_child(att)
+		_vm_bones[bone] = att
+	var ap := vm_arms.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_vm_lib = ap.get_animation_library("")
+	for n in _vm_lib.get_animation_list():
+		if str(n).ends_with("_Idle") or str(n).ends_with("_Ads") or str(n).ends_with("_Sprint"):
+			_vm_lib.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	_build_vm_tree()
+	Assets.set_render_layer(vm_arms, Assets.R_VIEWMODEL)
 	_refresh_viewmodel()
+
+
+## Idle and aim blended by `ads`, sprint over them, and one slot for the one-off clips
+## (Fire, Reload, Draw, Melee, Throw) whose animation is chosen when it is played.
+func _build_vm_tree() -> void:
+	vm_tree = AnimationTree.new()
+	vm_arms.add_child(vm_tree)
+	vm_tree.add_animation_library("", _vm_lib)
+	var bt := AnimationNodeBlendTree.new()
+	for n in ["idle", "ads", "sprint", "act"]:
+		bt.add_node(n, AnimationNodeAnimation.new())
+	bt.add_node("aim", AnimationNodeBlend2.new())
+	bt.connect_node("aim", 0, "idle")
+	bt.connect_node("aim", 1, "ads")
+	bt.add_node("run", AnimationNodeBlend2.new())
+	bt.connect_node("run", 0, "aim")
+	bt.connect_node("run", 1, "sprint")
+	bt.add_node("act_speed", AnimationNodeTimeScale.new())
+	bt.connect_node("act_speed", 0, "act")
+	var shot := AnimationNodeOneShot.new()
+	shot.fadein_time = 0.08
+	shot.fadeout_time = 0.15
+	bt.add_node("shot", shot)
+	bt.connect_node("shot", 0, "run")
+	bt.connect_node("shot", 1, "act_speed")
+	bt.connect_node("output", 0, "shot")
+	vm_tree.tree_root = bt
+	vm_tree.active = true
+
+
+func _vm_node(n: String) -> AnimationNode:
+	return (vm_tree.tree_root as AnimationNodeBlendTree).get_node(n)
+
+
+func _vm_anim(clip: String) -> String:
+	return "%s_%s" % [weapon().id, clip]
+
+
+## Plays a one-off clip of the current gun, stretched to `seconds` if given.
+func _vm_play(clip: String, seconds := 0.0, speed := 1.0) -> void:
+	var anim := _vm_anim(clip)
+	if vm_tree == null or not _vm_lib.has_animation(anim):
+		return
+	var length := _vm_lib.get_animation(anim).length
+	if seconds > 0.0:
+		speed = length / seconds
+	(_vm_node("act") as AnimationNodeAnimation).animation = anim
+	var shot := _vm_node("shot") as AnimationNodeOneShot
+	shot.fadein_time = 0.0 if clip in ["Draw", "Fire"] else 0.08
+	shot.fadeout_time = minf(0.15, length / speed * 0.4)
+	vm_tree.set("parameters/act_speed/scale", speed)
+	vm_tree.set("parameters/shot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	_vm_clip = clip
+	_vm_clip_end = Time.get_ticks_msec() / 1000.0 + length / speed
+
+
+## A gesture asked for by a gadget (the left hand throwing it).
+func viewmodel_gesture(clip: String) -> void:
+	_vm_play(clip)
 
 
 func _refresh_viewmodel() -> void:
 	if vm_gun:
 		vm_gun.queue_free()
-	vm_gun = Assets.gun(weapon().id, Assets.R_VIEWMODEL)
-	vm_root.add_child(vm_gun)
-	var len: float = weapon().data.length
-	var h: float = vm_gun.get_meta("height")
-	var sleeve := Assets.flat(game.suit_color(side).darkened(0.2), 0.85)
-	for arm in [[Vector3(0.03, -h * 0.35, len * 0.12), Vector3(0.1, -0.16, 0.42), 0.3], [Vector3(-0.01, -h * 0.25, -len * 0.25), Vector3(-0.2, -0.2, 0.25), 0.36]]:
-		var hand_pos: Vector3 = arm[0]
-		var elbow: Vector3 = hand_pos + arm[1]
-		# The sleeve model is one metre long toward -Z: stretched from the elbow to the hand.
-		var fore := Assets.model("vm_sleeve")
-		Assets.tint(fore, sleeve)
-		vm_gun.add_child(fore)
-		fore.look_at_from_position((hand_pos + elbow) * 0.5, hand_pos, Vector3.UP)
-		fore.scale = Vector3(1.0, 1.0, hand_pos.distance_to(elbow))
-		var glove := Assets.model("vm_glove")
-		vm_gun.add_child(glove)
-		glove.position = hand_pos
-	Assets.set_render_layer(vm_gun, Assets.R_VIEWMODEL)
+	for n in _vm_parts:
+		if is_instance_valid(n):
+			n.queue_free()
+	_vm_parts.clear()
+	var wid := weapon().id
+	vm_gun = Assets.gun(wid, Assets.R_VIEWMODEL)
+	(_vm_bones["weapon"] as Node3D).add_child(vm_gun)
+	vm_gun.transform = Transform3D(BONE_TO_GUN, Vector3.ZERO)
+	# Magazine (shell, cylinder) and action (slide, pump, bolt, hammer) ride their own bones.
+	for pair in [["mag", "gun_mag"], ["action", "gun_action"]]:
+		if not vm_gun.has_meta(pair[0]):
+			continue
+		var part := vm_gun.get_meta(pair[0]) as Node3D
+		part.get_parent().remove_child(part)
+		(_vm_bones[pair[1]] as Node3D).add_child(part)
+		part.transform = Transform3D(BONE_TO_GUN, Vector3.ZERO)
+		_vm_parts.append(part)
+	for pair in [["idle", "Idle"], ["ads", "Ads"], ["sprint", "Sprint"]]:
+		(_vm_node(pair[0]) as AnimationNodeAnimation).animation = _vm_anim(pair[1])
+	_vm_was_reloading = false
+	_vm_play("Draw")
+
+
+## True while looking through a magnifying scope (the HUD draws it, the gun is hidden).
+func scoped() -> bool:
+	return mode == "body" and alive and ads > 0.92 and float(weapon().data.zoom) >= 2.0
 
 
 func aim_direction() -> Vector3:
@@ -175,7 +278,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_switch(1 - current)
 		if event.is_action_pressed("melee") and busy_action == "":
 			melee()
-			_kick = 1.0
+			_vm_play("Melee")
 		if event.is_action_pressed("gadget_unique"):
 			_use_gadget(op.unique)
 		if event.is_action_pressed("gadget_extra"):
@@ -278,12 +381,13 @@ func _physics_process(delta: float) -> void:
 		wish = (global_transform.basis * Vector3(input.x, 0, input.y))
 		var spd := move_speed()
 		var sprinting := Input.is_action_pressed("sprint") and input.y < -0.3 and not aiming and busy_action == ""
+		_sprinting = sprinting
 		if sprinting:
 			spd *= 1.45
 			if crouching:
 				crouching = false
 		wish = wish.limit_length(1.0) * spd
-		aiming = Input.is_action_pressed("aim") and busy_action == "" and not sprinting
+		aiming = Input.is_action_pressed("aim") and busy_action == "" and not sprinting and not weapon().reloading()
 		_lean_target = 0.0
 		if Input.is_action_pressed("lean_left") and not sprinting:
 			_lean_target = -1.0
@@ -294,6 +398,7 @@ func _physics_process(delta: float) -> void:
 		_update_interaction(delta)
 	else:
 		aiming = false
+		_sprinting = false
 		_lean_target = 0.0
 		if busy_action != "":
 			busy_action = ""
@@ -328,22 +433,31 @@ func _process(delta: float) -> void:
 
 func _update_viewmodel(delta: float) -> void:
 	vm_cam.global_transform = cam.global_transform
+	if mode == "body":
+		vm_layer.visible = not scoped()
+	var w := weapon()
 	var speed := Vector2(velocity.x, velocity.z).length()
 	_bob += delta * speed * 2.2
-	var bob := Vector3(sin(_bob) * 0.012, absf(cos(_bob)) * 0.014, 0) * clampf(speed / 3.5, 0.0, 1.0) * (1.0 - ads * 0.85)
+	var walk := clampf(speed / 3.5, 0.0, 1.0) * (1.0 - _sprint)
+	var bob := Vector3(sin(_bob) * 0.008, absf(cos(_bob)) * 0.009, 0) * walk * (1.0 - ads * 0.85)
 	_sway = _sway.lerp(Vector2.ZERO, minf(delta * 8.0, 1.0))
 	_kick = move_toward(_kick, 0.0, delta * 9.0)
-	var muzzle: Vector3 = vm_gun.get_meta("muzzle")
-	var ads_pos := Vector3(0.0, -muzzle.y - 0.045, -0.4)
-	var pos := VM_HIP.lerp(ads_pos, ads) + bob + Vector3(-_sway.x * 0.6, _sway.y * 0.6, _kick * 0.05)
-	var w := weapon()
-	if w.reloading():
-		var t := 1.0 - w.reload_left / float(w.data.reload)
-		pos += Vector3(0, -0.12 * sin(t * PI), 0)
-	if busy_action != "" or mode != "body":
-		pos += Vector3(0, -0.35, 0)
-	var rot := Basis(Vector3.RIGHT, _kick * 0.12 + (0.35 * sin((1.0 - w.reload_left / float(w.data.reload)) * PI) if w.reloading() else 0.0))
-	rot = rot * Basis(Vector3.FORWARD, _sway.x * 0.8)
+	_sprint = move_toward(_sprint, 1.0 if _sprinting else 0.0, delta * 6.0)
+	_lower = move_toward(_lower, 1.0 if (busy_action != "" or mode != "body") else 0.0, delta * 4.0)
+	vm_tree.set("parameters/aim/blend_amount", ads)
+	vm_tree.set("parameters/run/blend_amount", _sprint)
+	# Reloads are started from several places (key, empty magazine): played when they begin.
+	var r := w.reloading()
+	var now := Time.get_ticks_msec() / 1000.0
+	if r and not _vm_was_reloading:
+		_vm_play("Reload", float(w.data.reload))
+	elif not r and _vm_was_reloading and _vm_clip == "Reload" and now < _vm_clip_end - 0.15:
+		vm_tree.set("parameters/shot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	_vm_was_reloading = r
+	var still := 1.0 - ads * 0.6
+	var pos := bob + Vector3(-_sway.x * 0.4 * still, _sway.y * 0.4 * still, _kick * 0.04)
+	pos += Vector3(0, -0.3, 0.05) * smoothstep(0.0, 1.0, _lower)
+	var rot := Basis(Vector3.RIGHT, _kick * 0.08 * still) * Basis(Vector3.FORWARD, _sway.x * 0.6 * still)
 	vm_root.global_transform = cam.global_transform * Transform3D(rot, pos)
 
 
@@ -374,6 +488,9 @@ func _try_fire() -> void:
 	var origin := cam.global_position
 	var ends := fire(origin, aim_direction(), spread)
 	Effects.muzzle_flash(vm_gun, vm_gun.get_meta("muzzle"), Assets.R_VIEWMODEL)
+	if _vm_lib.has_animation(_vm_anim("Fire")):
+		_vm_play("Fire", 0.0, maxf(1.0, _vm_lib.get_animation(_vm_anim("Fire")).length / (60.0 / float(w.data.rpm))))
+	_eject(w.id)
 	var muzzle_world: Vector3 = vm_gun.global_transform * (vm_gun.get_meta("muzzle") as Vector3)
 	for e in ends:
 		if randf() < 0.35:
@@ -382,6 +499,24 @@ func _try_fire() -> void:
 	var rec := float(w.data.recoil) * lerpf(1.0, 0.75, ads) * (0.8 if crouching else 1.0)
 	pitch = clampf(pitch + deg_to_rad(rec * randf_range(0.8, 1.15)), -1.45, 1.45)
 	rotate_y(deg_to_rad(randf_range(-1.0, 1.0) * float(w.data.recoil_h)))
+
+
+## The spent case (or shell) out of the ejection port, in the viewmodel's layer.
+func _eject(wid: String) -> void:
+	if not vm_gun.has_meta("eject"):
+		return
+	var e: Array = EJECTS.get(wid, ["fx_casing", 0.0])
+	if e.is_empty():
+		return
+	var gun := vm_gun
+	if float(e[1]) > 0.0:
+		await get_tree().create_timer(float(e[1]), false).timeout
+		if not is_instance_valid(gun) or gun != vm_gun:
+			return
+	var t := gun.global_transform
+	var at: Vector3 = t * (gun.get_meta("eject") as Vector3)
+	var vel := t.basis * Vector3(randf_range(1.4, 1.9), randf_range(1.0, 1.5), randf_range(0.0, 0.4)) + velocity
+	Effects.casing(str(e[0]), Transform3D(t.basis, at), vel, Assets.R_VIEWMODEL)
 
 
 func _try_vault() -> void:

@@ -42,6 +42,8 @@ var _body_area: Area3D
 var _head_shape: CollisionShape3D
 var _body_shape: CollisionShape3D
 var _step_timer := 0.0
+var _was_reloading := false
+var _last_hit_dir := Vector3.ZERO
 
 
 func setup(p_game: Node, p_side: int, p_op: String, primary: String, p_name: String) -> void:
@@ -131,7 +133,16 @@ func update_body(delta: float) -> void:
 	(_body_shape.shape as CapsuleShape3D).height = eye - 0.15
 	_body_shape.position = Vector3(lean * 0.12, (eye - 0.15) * 0.5, 0.0)
 	if visual:
-		visual.update_anim(Vector2(velocity.x, velocity.z).length(), crouching, busy_action, alive)
+		var local := global_transform.basis.inverse() * velocity
+		visual.lean = lean
+		visual.update_anim(Vector2(local.x, -local.z), crouching, busy_action, alive)
+		# Reload gesture follows the weapon's own reload timer (started from anywhere).
+		var w := weapon()
+		if w.reloading() and not _was_reloading:
+			visual.reload(float(w.data.reload))
+		elif _was_reloading and not w.reloading() and w.ammo < int(w.data.mag):
+			visual.cancel_reload()
+		_was_reloading = w.reloading()
 	if is_on_floor() and Vector2(velocity.x, velocity.z).length() > 2.2 and not crouching:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
@@ -245,7 +256,10 @@ func take_damage(amount: float, attacker: Combatant, headshot := false, _dir := 
 		amount = 999.0
 	health -= amount
 	last_attacker = attacker
+	_last_hit_dir = _dir
 	on_damaged(amount, attacker)
+	if health > 0.0 and visual:
+		visual.action("hit")
 	if health <= 0.0:
 		die(attacker, headshot)
 
@@ -273,7 +287,9 @@ func die(killer: Combatant, headshot := false) -> void:
 		killer.kills += 1
 		killer.score += 100
 	if visual:
-		visual.play_death()
+		# Shot from behind: falls forward.
+		var facing := -global_transform.basis.z
+		visual.play_death(_last_hit_dir.length() > 0.01 and _last_hit_dir.normalized().dot(facing) > 0.2)
 	Assets.play3d("death", global_position + Vector3.UP, -2.0, 30.0)
 	died.emit(self, killer, headshot)
 

@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://h0hhhq0hugb5"
-path="res://.godot/imported/concrete_road_barrier_arm_1k.jpg-eca78cf9a3b63210d770385b95a45ad0.ctex"
+path.s3tc="res://.godot/imported/concrete_road_barrier_arm_1k.jpg-eca78cf9a3b63210d770385b95a45ad0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/concrete_road_barrier/textures/concrete_road_barrier_arm_1k.jpg"
-dest_files=["res://.godot/imported/concrete_road_barrier_arm_1k.jpg-eca78cf9a3b63210d770385b95a45ad0.ctex"]
+dest_files=["res://.godot/imported/concrete_road_barrier_arm_1k.jpg-eca78cf9a3b63210d770385b95a45ad0.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bf1t82iioibwu"
-path="res://.godot/imported/potted_plant_01_pot_rough_1k.jpg-69d94472e5b8e8c7315f2b6be169276a.ctex"
+path.s3tc="res://.godot/imported/potted_plant_01_pot_rough_1k.jpg-69d94472e5b8e8c7315f2b6be169276a.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg"
-dest_files=["res://.godot/imported/potted_plant_01_pot_rough_1k.jpg-69d94472e5b8e8c7315f2b6be169276a.ctex"]
+dest_files=["res://.godot/imported/potted_plant_01_pot_rough_1k.jpg-69d94472e5b8e8c7315f2b6be169276a.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

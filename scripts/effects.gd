@@ -159,6 +159,37 @@ static func muzzle_flash(parent: Node3D, local_pos: Vector3, layer := 1) -> void
 	_auto_free(light, 0.05)
 
 
+## A spent case or shell (models "fx_casing", "fx_shell") thrown out of a gun: tumbles and falls.
+static func casing(model_id: String, xform: Transform3D, vel: Vector3, layer := 1) -> void:
+	var root := _root()
+	if root == null:
+		return
+	var c := Casing.new()
+	c.add_child(Assets.model(model_id))
+	Assets.set_render_layer(c, layer)
+	root.add_child(c)
+	c.global_transform = xform
+	c.vel = vel
+	c.spin = Vector3(randf_range(-25.0, 25.0), randf_range(8.0, 20.0), randf_range(-8.0, 8.0))
+
+
+class Casing extends Node3D:
+	var vel := Vector3.ZERO
+	var spin := Vector3.ZERO
+	var life := 0.8
+
+	func _process(delta: float) -> void:
+		life -= delta
+		if life <= 0.0:
+			queue_free()
+			return
+		vel.y -= 9.8 * delta
+		global_position += vel * delta
+		rotate_object_local(Vector3.RIGHT, spin.x * delta)
+		rotate_object_local(Vector3.UP, spin.y * delta)
+		rotate_object_local(Vector3.BACK, spin.z * delta)
+
+
 static func bullet_hole(pos: Vector3, normal: Vector3, parent: Node3D) -> void:
 	var root := _root()
 	if root == null:

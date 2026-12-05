@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://07g50cqchkbm"
-path="res://.godot/imported/bolt_action_rifle_7_62_accesories_arm_1k.jpg-fcc7e452deca7f5f4e12299c45725034.ctex"
+path.s3tc="res://.godot/imported/bolt_action_rifle_7_62_accesories_arm_1k.jpg-fcc7e452deca7f5f4e12299c45725034.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/bolt_action_rifle_7_62/textures/bolt_action_rifle_7_62_accesories_arm_1k.jpg"
-dest_files=["res://.godot/imported/bolt_action_rifle_7_62_accesories_arm_1k.jpg-fcc7e452deca7f5f4e12299c45725034.ctex"]
+dest_files=["res://.godot/imported/bolt_action_rifle_7_62_accesories_arm_1k.jpg-fcc7e452deca7f5f4e12299c45725034.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

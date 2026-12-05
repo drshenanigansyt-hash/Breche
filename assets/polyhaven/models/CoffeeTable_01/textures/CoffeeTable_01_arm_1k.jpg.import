@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ch0ijtq1mstcq"
-path="res://.godot/imported/CoffeeTable_01_arm_1k.jpg-854e23a92a23cfffb25928361112644b.ctex"
+path.s3tc="res://.godot/imported/CoffeeTable_01_arm_1k.jpg-854e23a92a23cfffb25928361112644b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/CoffeeTable_01/textures/CoffeeTable_01_arm_1k.jpg"
-dest_files=["res://.godot/imported/CoffeeTable_01_arm_1k.jpg-854e23a92a23cfffb25928361112644b.ctex"]
+dest_files=["res://.godot/imported/CoffeeTable_01_arm_1k.jpg-854e23a92a23cfffb25928361112644b.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

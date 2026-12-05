@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b0e4w5otaguvb"
-path="res://.godot/imported/plastered_wall_04_arm_1k.jpg-8a6f0d33cea3ed097d93aa7521c3c98d.ctex"
+path.s3tc="res://.godot/imported/plastered_wall_04_arm_1k.jpg-8a6f0d33cea3ed097d93aa7521c3c98d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/textures/plastered_wall_04/plastered_wall_04_arm_1k.jpg"
-dest_files=["res://.godot/imported/plastered_wall_04_arm_1k.jpg-8a6f0d33cea3ed097d93aa7521c3c98d.ctex"]
+dest_files=["res://.godot/imported/plastered_wall_04_arm_1k.jpg-8a6f0d33cea3ed097d93aa7521c3c98d.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

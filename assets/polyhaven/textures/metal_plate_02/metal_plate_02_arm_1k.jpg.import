@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ba3buhd8n3oew"
-path="res://.godot/imported/metal_plate_02_arm_1k.jpg-4dcc4936313ef34ece6b6260e3eb93b6.ctex"
+path.s3tc="res://.godot/imported/metal_plate_02_arm_1k.jpg-4dcc4936313ef34ece6b6260e3eb93b6.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/textures/metal_plate_02/metal_plate_02_arm_1k.jpg"
-dest_files=["res://.godot/imported/metal_plate_02_arm_1k.jpg-4dcc4936313ef34ece6b6260e3eb93b6.ctex"]
+dest_files=["res://.godot/imported/metal_plate_02_arm_1k.jpg-4dcc4936313ef34ece6b6260e3eb93b6.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

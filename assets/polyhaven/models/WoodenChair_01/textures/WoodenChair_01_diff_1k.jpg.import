@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c5vkdk2gxonhd"
-path="res://.godot/imported/WoodenChair_01_diff_1k.jpg-cf1ea7aef2618c62d3b585aeb738ea80.ctex"
+path.s3tc="res://.godot/imported/WoodenChair_01_diff_1k.jpg-cf1ea7aef2618c62d3b585aeb738ea80.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/polyhaven/models/WoodenChair_01/textures/WoodenChair_01_diff_1k.jpg"
-dest_files=["res://.godot/imported/WoodenChair_01_diff_1k.jpg-cf1ea7aef2618c62d3b585aeb738ea80.ctex"]
+dest_files=["res://.godot/imported/WoodenChair_01_diff_1k.jpg-cf1ea7aef2618c62d3b585aeb738ea80.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

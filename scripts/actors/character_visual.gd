@@ -1,168 +1,143 @@
 class_name CharacterVisual
 extends Node3D
-## Third-person operator: Quaternius base body in a combat suit, tactical gear, a gun in the hands,
-## and Universal Animation Library moves (walk, run, crouch, aim, kneel, death).
+## Third-person operator: the game's own body, gear and animations (tools/blender/build_operator.py).
+## Layers: locomotion in 8 directions (hips, spine, legs), an aim layer on the chest and arms blended
+## by aim pitch and lean, one-shot gestures (reload, throw, melee, hit), work poses, and deaths.
 
-const UNIFORM_SHADER := preload("res://scripts/actors/uniform.gdshader")
-const UPPER_BONES := ["spine_01", "spine_02", "spine_03", "neck_01", "Head", "clavicle_l", "upperarm_l",
-	"lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"]
-const FACE := {
-	"Male": [Vector4(0.0, 0.0, 0.345, 0.36), Vector4(0.23, 0.31, 0.5, 0.49), Vector4(0.36, 0.0, 0.76, 0.32)],
-	"Female": [Vector4(0.0, 0.0, 0.36, 0.335), Vector4(0.25, 0.3, 0.47, 0.46), Vector4(0.33, 0.0, 0.72, 0.3)],
-}
+const MODEL := "res://assets/breche/operator.glb"
+const UPPER := ["chest", "neck", "head", "shoulder_l", "upper_arm_l", "forearm_l", "hand_l",
+	"shoulder_r", "upper_arm_r", "forearm_r", "hand_r", "weapon"]
+const LOCO := [["Idle", 0.0, 0.0], ["Walk_F", 0.0, 2.0], ["Walk_B", 0.0, -2.0], ["Walk_L", -2.0, 0.0],
+	["Walk_R", 2.0, 0.0], ["Jog_F", 0.0, 3.6], ["Jog_B", 0.0, -3.6], ["Jog_L", -3.6, 0.0], ["Jog_R", 3.6, 0.0],
+	["Sprint", 0.0, 5.4]]
+const CROUCH := [["Crouch_Idle", 0.0, 0.0], ["Crouch_F", 0.0, 1.75], ["Crouch_B", 0.0, -1.75],
+	["Crouch_L", -1.75, 0.0], ["Crouch_R", 1.75, 0.0]]
+const BONE_TO_GUN := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0))
+const AIM_PITCH_MAX := 1.05  # radians covered by the Aim_*_U / Aim_*_D poses
+const RELOAD_LEN := {"Reload": 2.4, "Reload_Pistol": 1.6}
+const KNEEL_ACTIONS := ["plant", "disable"]
+const WORK_ACTIONS := ["reinforce", "barricade"]
 
 var aim_pitch := 0.0
+var lean := 0.0
 var model: Node3D
 var skeleton: Skeleton3D
 var tree: AnimationTree
 var player: AnimationPlayer
 var gun: Node3D
 var _gun_id := ""
-var _hand_idx := -1
+var _pistol := false
+var _weapon_idx := -1
+var _grip := Transform3D()
 var _layer := Assets.R_WORLD
 var _dead := false
-var _gear_items: Array = []
+var _up := 1.0
 
 
 func build(suit: Color, accent: Color, female: bool, render_layer := Assets.R_WORLD) -> void:
 	_layer = render_layer
-	var kind := "Female" if female else "Male"
-	model = Assets.scene(Assets.CHARS + "Base Characters/Godot - UE/Superhero_%s_FullBody.gltf" % kind).instantiate()
-	model.rotation.y = PI
+	model = Assets.scene(MODEL).instantiate()
 	add_child(model)
 	skeleton = model.find_child("Skeleton3D", true, false) as Skeleton3D
-	_hand_idx = skeleton.find_bone("hand_r")
-	for mi in skeleton.get_children():
-		if mi is MeshInstance3D:
-			var m := mi as MeshInstance3D
-			var base := m.mesh.surface_get_material(0) as StandardMaterial3D
-			if base and base.resource_name.begins_with("MI_Superhero"):
-				var sm := ShaderMaterial.new()
-				sm.shader = UNIFORM_SHADER
-				sm.set_shader_parameter("albedo_tex", base.albedo_texture)
-				sm.set_shader_parameter("normal_tex", base.normal_texture)
-				sm.set_shader_parameter("suit", suit)
-				sm.set_shader_parameter("glove", Color(0.07, 0.07, 0.08))
-				sm.set_shader_parameter("face_rect", FACE[kind][0])
-				sm.set_shader_parameter("ear_rect", FACE[kind][1])
-				sm.set_shader_parameter("hand_rect", FACE[kind][2])
-				m.material_override = sm
-			elif base and base.resource_name.begins_with("MI_Hair"):
-				m.visible = false
-	_gear(suit, accent)
+	for n in skeleton.get_children():
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			if mi.name == "Body_M":
+				mi.visible = not female
+			elif mi.name == "Body_F":
+				mi.visible = female
+	Assets.tint(model, Assets.flat(suit.darkened(0.45), 0.8), Assets.flat(accent, 0.6), Assets.flat(suit, 0.9))
+	# The weapon bone: origin in the fist on the grip, +Y along the barrel, +Z up (Blender bone axes).
+	_weapon_idx = skeleton.find_bone("weapon")
+	player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	player.active = false
 	_animations()
 	Assets.set_render_layer(self, render_layer)
 
 
-## Transform of the skeleton in this node's space (rest pose).
-func _skel_to_self() -> Transform3D:
-	var xf := Transform3D.IDENTITY
-	var n: Node = skeleton
-	var chain: Array = []
-	while n != self and n != null:
-		if n is Node3D:
-			chain.push_front((n as Node3D).transform)
-		n = n.get_parent()
-	for t in chain:
-		xf = xf * (t as Transform3D)
-	return xf
+func _blend_space(points: Array) -> AnimationNodeBlendSpace2D:
+	var bs := AnimationNodeBlendSpace2D.new()
+	bs.min_space = Vector2(-6, -6)
+	bs.max_space = Vector2(6, 6)
+	for p in points:
+		var a := AnimationNodeAnimation.new()
+		a.animation = p[0]
+		bs.add_blend_point(a, Vector2(p[1], p[2]), -1, StringName(p[0]))
+	return bs
 
 
-## Gear follows a bone without its scale (the animations and the body do not use the same bone scales).
-func _attach(bone: String, id: String, self_offset: Vector3, main: Material, accent: Material, rot := Basis()) -> void:
-	var idx := skeleton.find_bone(bone)
-	if idx < 0:
-		return
-	var bone_self := _skel_to_self() * skeleton.get_bone_global_rest(idx)
-	bone_self.basis = bone_self.basis.orthonormalized()
-	var desired := Transform3D(rot, bone_self.origin + self_offset)
-	var item := Assets.model(id)
-	Assets.tint(item, main, accent)
-	add_child(item)
-	item.transform = desired
-	_gear_items.append([item, idx, bone_self.affine_inverse() * desired])
+func _aim_space(prefix: String) -> AnimationNodeBlendSpace2D:
+	var bs := AnimationNodeBlendSpace2D.new()
+	bs.min_space = Vector2(-1, -1)
+	bs.max_space = Vector2(1, 1)
+	for l in [["L", -1.0], ["C", 0.0], ["R", 1.0]]:
+		for p in [["D", -1.0], ["M", 0.0], ["U", 1.0]]:
+			var a := AnimationNodeAnimation.new()
+			a.animation = "%s_%s_%s" % [prefix, l[0], p[0]]
+			bs.add_blend_point(a, Vector2(l[1], p[1]), -1, StringName(a.animation))
+	return bs
 
 
-## Own models from tools/blender/build_models.py, in the suit and operator colours.
-func _gear(suit: Color, accent: Color) -> void:
-	var dark := Assets.flat(suit.darkened(0.45), 0.8)
-	var acc := Assets.flat(accent, 0.6)
-	# Offsets measured on the body mesh (rest pose, this node's space, the operator facing -Z).
-	_attach("Head", "helmet", Vector3(0, 0.115, -0.012), dark, acc)
-	_attach("spine_03", "vest", Vector3(0, -0.02, 0.022), dark, acc)
-	_attach("spine_03", "backpack", Vector3(0, -0.08, 0.24), dark, acc)
-	for x in [-0.17, 0.17]:
-		_attach("pelvis", "pouch", Vector3(x, 0.0, 0.03), dark, acc)
-	for side in ["l", "r"]:
-		var sx := -1.0 if side == "l" else 1.0
-		_attach("calf_" + side, "kneepad", Vector3(0, 0.04, -0.07), dark, acc)
-		_attach("foot_" + side, "boot", Vector3(sx * 0.017, -0.04, -0.085), dark, acc)
-	# The arm is horizontal in the rest pose: the band's axis along X, its patch facing out (up).
-	_attach("upperarm_l", "armband", Vector3(-0.11, 0, 0.005), dark, acc, Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)))
+func _filtered(node: AnimationNode) -> void:
+	node.filter_enabled = true
+	for b in UPPER:
+		node.set_filter_path(NodePath("Armature/Skeleton3D:" + b), true)
+
+
+func _one_shot(bt: AnimationNodeBlendTree, node_name: String, anim: String, input: String) -> String:
+	var a := AnimationNodeAnimation.new()
+	a.animation = anim
+	bt.add_node(node_name + "_anim", a)
+	bt.add_node(node_name + "_speed", AnimationNodeTimeScale.new())
+	bt.connect_node(node_name + "_speed", 0, node_name + "_anim")
+	var shot := AnimationNodeOneShot.new()
+	shot.fadein_time = 0.12
+	shot.fadeout_time = 0.2
+	_filtered(shot)
+	bt.add_node(node_name, shot)
+	bt.connect_node(node_name, 0, input)
+	bt.connect_node(node_name, 1, node_name + "_speed")
+	return node_name
 
 
 func _animations() -> void:
-	var lib := Assets.anim_library()
-	player = AnimationPlayer.new()
-	player.name = "DeathPlayer"
-	model.add_child(player)
-	player.add_animation_library("", lib)
-	player.active = false
 	tree = AnimationTree.new()
 	model.add_child(tree)
-	tree.add_animation_library("", lib)
+	tree.add_animation_library("", Assets.anim_library())
 	var bt := AnimationNodeBlendTree.new()
-	var loco := AnimationNodeBlendSpace1D.new()
-	for pair in [["Idle", 0.0], ["Walk", 1.6], ["Jog_Fwd", 3.6], ["Sprint", 6.0]]:
-		var a := AnimationNodeAnimation.new()
-		a.animation = pair[0]
-		loco.add_blend_point(a, pair[1], -1, StringName(pair[0]))
-	loco.min_space = 0.0
-	loco.max_space = 6.0
-	var crouch := AnimationNodeBlendSpace1D.new()
-	for pair in [["Crouch_Idle", 0.0], ["Crouch_Fwd", 1.6]]:
-		var a := AnimationNodeAnimation.new()
-		a.animation = pair[0]
-		crouch.add_blend_point(a, pair[1], -1, StringName(pair[0]))
-	crouch.min_space = 0.0
-	crouch.max_space = 2.0
-	bt.add_node("loco", loco)
-	bt.add_node("crouch", crouch)
+	bt.add_node("loco", _blend_space(LOCO))
+	bt.add_node("crouch", _blend_space(CROUCH))
 	bt.add_node("cb", AnimationNodeBlend2.new())
 	bt.connect_node("cb", 0, "loco")
 	bt.connect_node("cb", 1, "crouch")
-	var aim := AnimationNodeAnimation.new()
-	aim.animation = "Pistol_Aim_Neutral"
-	bt.add_node("aim", aim)
+	bt.add_node("aim_rifle", _aim_space("Aim"))
+	bt.add_node("aim_pistol", _aim_space("PAim"))
+	bt.add_node("aim", AnimationNodeBlend2.new())
+	bt.connect_node("aim", 0, "aim_rifle")
+	bt.connect_node("aim", 1, "aim_pistol")
 	var up := AnimationNodeBlend2.new()
-	up.filter_enabled = true
-	for b in UPPER_BONES:
-		up.set_filter_path(NodePath("Armature/Skeleton3D:" + b), true)
+	_filtered(up)
 	bt.add_node("up", up)
 	bt.connect_node("up", 0, "cb")
 	bt.connect_node("up", 1, "aim")
-	var kneel := AnimationNodeAnimation.new()
-	kneel.animation = "Fixing_Kneeling"
-	bt.add_node("kneel_anim", kneel)
-	bt.add_node("kneel", AnimationNodeBlend2.new())
-	bt.connect_node("kneel", 0, "up")
-	bt.connect_node("kneel", 1, "kneel_anim")
-	var punch := AnimationNodeAnimation.new()
-	punch.animation = "Punch_Jab"
-	bt.add_node("punch", punch)
-	var shot := AnimationNodeOneShot.new()
-	shot.filter_enabled = true
-	for b in UPPER_BONES:
-		shot.set_filter_path(NodePath("Armature/Skeleton3D:" + b), true)
-	shot.fadein_time = 0.08
-	shot.fadeout_time = 0.15
-	bt.add_node("act", shot)
-	bt.connect_node("act", 0, "kneel")
-	bt.connect_node("act", 1, "punch")
-	bt.connect_node("output", 0, "act")
+	var last := _one_shot(bt, "hit", "Hit", "up")
+	last = _one_shot(bt, "reload", "Reload", last)
+	last = _one_shot(bt, "reload_p", "Reload_Pistol", last)
+	last = _one_shot(bt, "throw", "Throw", last)
+	last = _one_shot(bt, "melee", "Melee", last)
+	for pair in [["kneel", "Kneel_Work"], ["work", "Stand_Work"]]:
+		var a := AnimationNodeAnimation.new()
+		a.animation = pair[1]
+		bt.add_node(pair[0] + "_anim", a)
+		bt.add_node(pair[0], AnimationNodeBlend2.new())
+		bt.connect_node(pair[0], 0, last)
+		bt.connect_node(pair[0], 1, pair[0] + "_anim")
+		last = pair[0]
+	bt.connect_node("output", 0, last)
 	tree.tree_root = bt
 	tree.active = true
 	tree.set("parameters/up/blend_amount", 1.0)
+	tree.set("parameters/aim/blend_amount", 1.0 if _pistol else 0.0)
 
 
 func set_weapon(weapon_id: String) -> void:
@@ -173,23 +148,60 @@ func set_weapon(weapon_id: String) -> void:
 		gun.queue_free()
 	gun = Assets.gun(weapon_id, _layer)
 	add_child(gun)
+	var data: Dictionary = Catalog.WEAPONS[weapon_id]
+	_pistol = float(data.length) < 0.4
+	# Gun models point -Z with +Y up and have their origin in the fist: only turned onto the bone.
+	_grip = Transform3D(BONE_TO_GUN, Vector3())
+	if tree:
+		tree.set("parameters/aim/blend_amount", 1.0 if _pistol else 0.0)
 
 
-func update_anim(speed: float, crouching: bool, busy: String, alive: bool) -> void:
+## local_velocity: x toward the operator's right, y forward (m/s).
+func update_anim(local_velocity: Vector2, crouching: bool, busy: String, alive: bool) -> void:
 	if not alive or _dead or tree == null:
 		return
-	tree.set("parameters/loco/blend_position", speed)
-	tree.set("parameters/crouch/blend_position", speed)
+	tree.set("parameters/loco/blend_position", local_velocity)
+	tree.set("parameters/crouch/blend_position", local_velocity)
 	var cb: float = tree.get("parameters/cb/blend_amount")
 	tree.set("parameters/cb/blend_amount", move_toward(cb, 1.0 if crouching else 0.0, 0.12))
-	var kneel_target := 1.0 if busy in ["plant", "disable", "reinforce", "barricade"] else 0.0
+	# Sprinting: the gun comes down to the low ready of the sprint animation.
+	var sprinting := local_velocity.y > 4.4 and not crouching
+	_up = move_toward(_up, 0.0 if sprinting else 1.0, 0.1)
+	tree.set("parameters/up/blend_amount", _up)
+	var aim_pos := Vector2(clampf(lean, -1.0, 1.0), clampf(aim_pitch / AIM_PITCH_MAX, -1.0, 1.0))
+	tree.set("parameters/aim_rifle/blend_position", aim_pos)
+	tree.set("parameters/aim_pistol/blend_position", aim_pos)
 	var kn: float = tree.get("parameters/kneel/blend_amount")
-	tree.set("parameters/kneel/blend_amount", move_toward(kn, kneel_target, 0.1))
+	tree.set("parameters/kneel/blend_amount", move_toward(kn, 1.0 if busy in KNEEL_ACTIONS else 0.0, 0.1))
+	var wk: float = tree.get("parameters/work/blend_amount")
+	tree.set("parameters/work/blend_amount", move_toward(wk, 1.0 if busy in WORK_ACTIONS else 0.0, 0.1))
 
 
-func action(_anim: String) -> void:
-	if tree and not _dead:
-		tree.set("parameters/act/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+## Gestures: "melee" (any unknown name), "throw", "hit".
+func action(anim: String) -> void:
+	if tree == null or _dead:
+		return
+	var node := "melee"
+	if anim == "throw" or anim == "hit":
+		node = anim
+	tree.set("parameters/%s/request" % node, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## Plays the reload gesture over `seconds` (the weapon's reload time).
+func reload(seconds: float) -> void:
+	if tree == null or _dead:
+		return
+	var node := "reload_p" if _pistol else "reload"
+	var length: float = RELOAD_LEN["Reload_Pistol" if _pistol else "Reload"]
+	tree.set("parameters/%s_speed/scale" % node, length / maxf(seconds, 0.2))
+	tree.set("parameters/%s/request" % node, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+func cancel_reload() -> void:
+	if tree == null:
+		return
+	for node in ["reload", "reload_p"]:
+		tree.set("parameters/%s/request" % node, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 
 
 func flash() -> void:
@@ -197,27 +209,19 @@ func flash() -> void:
 		Effects.muzzle_flash(gun, gun.get_meta("muzzle"), _layer)
 
 
-func play_death() -> void:
+## fall_forward: shot from behind.
+func play_death(fall_forward := false) -> void:
+	if _dead:
+		return
 	_dead = true
 	tree.active = false
 	player.active = true
-	player.play("Death01")
-	if gun:
-		var tw := create_tween()
-		tw.tween_property(gun, "position", gun.position + Vector3(0, -0.9, 0), 0.6)
+	player.play("Death_F" if fall_forward else "Death_B")
 
 
 func _process(_delta: float) -> void:
-	if skeleton == null:
+	if skeleton == null or gun == null:
 		return
-	var skel_xf := skeleton.global_transform
-	for g in _gear_items:
-		var bp := skel_xf * skeleton.get_bone_global_pose(g[1])
-		bp.basis = bp.basis.orthonormalized()
-		(g[0] as Node3D).global_transform = bp * (g[2] as Transform3D)
-	if gun == null or _dead:
-		return
-	var hand := skeleton.global_transform * skeleton.get_bone_global_pose(_hand_idx)
-	var basis := global_transform.basis.orthonormalized() * Basis(Vector3.RIGHT, aim_pitch)
-	var len: float = Catalog.WEAPONS[_gun_id].length
-	gun.global_transform = Transform3D(basis, hand.origin + basis * Vector3(-0.02, 0.05, -len * 0.22))
+	var bone := skeleton.global_transform * skeleton.get_bone_global_pose(_weapon_idx)
+	bone.basis = bone.basis.orthonormalized()
+	gun.global_transform = bone * _grip
