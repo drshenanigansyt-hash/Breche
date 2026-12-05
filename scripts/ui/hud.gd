@@ -87,6 +87,7 @@ func _draw_hud() -> void:
 				_draw_dead(vp, p)
 		if p.mode != "dead":
 			_draw_status(vp, p)
+			_draw_compass(vp, p)
 		if p.message != "" and game.clock < p.message_until:
 			_center_text(vp.x * 0.5, vp.y * 0.68, p.message, 22, Color(1, 1, 1, 0.95))
 		if p.damage_flash > 0.0:
@@ -142,6 +143,30 @@ func _draw_top(vp: Vector2) -> void:
 	if game.phase == "prep":
 		line += "   ·   [%s] passer la préparation" % Assets.key_label("fast_forward")
 	_center_text(cx, 104, line, 15, Color(1, 1, 1, 0.85))
+
+
+func _draw_compass(vp: Vector2, p: Player) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or game.house == null:
+		return
+	var forward := -cam.global_basis.z
+	var heading := wrapf(rad_to_deg(atan2(forward.x, -forward.z)), 0.0, 360.0)
+	var center := vp.x * 0.5
+	var y := 126.0
+	var directions := ["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
+	_panel(Rect2(center - 133, y - 16, 266, 44))
+	for tick in range(floori(heading / 15.0) - 4, floori(heading / 15.0) + 6):
+		var offset := (tick * 15.0 - heading) * 2.0
+		if absf(offset) > 120.0:
+			continue
+		var x := center + offset
+		if posmod(tick, 3) == 0:
+			_center_text(x, y, directions[posmod(roundi(tick / 3.0), 8)], 13, Color.WHITE)
+		else:
+			_canvas.draw_line(Vector2(x, y - 6), Vector2(x, y - 2), Color.WHITE)
+	_canvas.draw_line(Vector2(center, y + 1), Vector2(center, y + 6), GOLD, 2.0)
+	var location := game.house.room_at(p.global_position if p.mode == "body" else cam.global_position)
+	_center_text(center, y + 23, "%03d° · %s" % [roundi(heading) % 360, location], 14, GOLD)
 
 
 func _draw_status(vp: Vector2, p: Player) -> void:
@@ -319,7 +344,7 @@ func _draw_markers(_vp: Vector2) -> void:
 			_marker(cam, pos, cc.display_name, ENEMY, "enemy")
 	for pg in game.pings:
 		if int(pg.side) == my_side or game.autotest:
-			_marker(cam, pg.pos, "", GOLD, "ping")
+			_marker(cam, pg.pos, game.house.room_at(pg.pos), GOLD, "ping")
 	if game.site_known:
 		for b in game.bombs:
 			if b.has("node") and is_instance_valid(b.node):
