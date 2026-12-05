@@ -231,8 +231,7 @@ func shoot_ray(origin: Vector3, dir: Vector3, damage: float, wall_damage: float,
 			return pos
 		if col is Destructible:
 			var d := col as Destructible
-			if d.bullet_hit(pos, dir, wall_damage):
-				Effects.burst(pos, hit.normal, d.debris_color, 3, 0.03, false)
+			if d.bullet_hit(pos, dir, wall_damage, hit.normal):
 				exclude.append(d.get_rid())
 				from = pos
 				dmg *= 0.7
@@ -241,7 +240,7 @@ func shoot_ray(origin: Vector3, dir: Vector3, damage: float, wall_damage: float,
 		if col is Node and (col as Node).has_method("bullet_hit"):
 			(col as Node).call("bullet_hit", self, dmg)
 			return pos
-		Effects.burst(pos, hit.normal, Color(0.7, 0.68, 0.62), 3, 0.025, false)
+		Effects.burst(pos, hit.normal, Color(0.7, 0.68, 0.62), 3, 0.025, false, "plaster")
 		Effects.bullet_hole(pos, hit.normal, null)
 		return pos
 	return from

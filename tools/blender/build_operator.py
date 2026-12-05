@@ -5,6 +5,7 @@ Run from the project root (no Blender window):
 		--python tools/blender/build_operator.py [-- --sticks] [--no-preview] [--only Clip,Clip]
 
 --sticks: no body, a stick figure (fast check of the animations).
+--finish-existing: apply the cloth finish to the saved mesh and retain its rig, gear and actions.
 Saves build/blender/operator.blend and contact sheets build/blender/anim_<page>.png.
 """
 import bpy
@@ -102,6 +103,12 @@ def set_clip(arm, act, slot, frame):
 	arm.animation_data.action = act
 	if slot is not None:
 		arm.animation_data.action_slot = slot
+	pistol = act.name.startswith("PAim_") or act.name == "Reload_Pistol"
+	for wid in ("fa9", "p9"):
+		collection = bpy.data.collections.get("w_" + wid)
+		if collection:
+			for obj in collection.objects:
+				obj.hide_render = pistol != (wid == "p9")
 	bpy.context.scene.frame_set(frame)
 
 
@@ -181,6 +188,7 @@ def preview_pages(arm, made):
 def proxy_gun(arm):
 	"""A rough rifle on the weapon bone, for the preview renders only (not exported: rendered after export)."""
 	import bmesh
+	import build_models as bmod
 	bm = bmesh.new()
 	for size, loc in (((0.05, 0.42, 0.07), (0, 0.12, 0.05)), ((0.022, 0.4, 0.022), (0, 0.5, 0.06)),
 					  ((0.035, 0.25, 0.08), (0, -0.2, 0.03)), ((0.03, 0.05, 0.11), (0, 0.04, -0.03)),
@@ -189,8 +197,7 @@ def proxy_gun(arm):
 	me = bpy.data.meshes.new("ProxyGun")
 	bm.to_mesh(me)
 	bm.free()
-	m = bpy.data.materials.new("ProxyGunMat")
-	m.diffuse_color = (0.03, 0.03, 0.035, 1)
+	m = bmod.gmat("ProxyGunMat", (0.03, 0.03, 0.035), rough=0.56)
 	me.materials.append(m)
 	o = bpy.data.objects.new("ProxyGun", me)
 	bpy.context.scene.collection.objects.link(o)
@@ -203,14 +210,35 @@ def proxy_gun(arm):
 	arm.data.pose_position = "POSE"
 
 
+def preview_weapons(arm):
+	"""Attach finished weapons only after export of the skinned operator."""
+	wids = ("fa9", "p9")
+	if not all(os.path.isfile(os.path.join(OUT, f"w_{wid}.glb")) for wid in wids):
+		proxy_gun(arm)
+		return
+	from build_fp import import_preview_gun
+
+	arm.data.pose_position = "REST"
+	bpy.context.view_layer.update()
+	for wid in wids:
+		_, root = import_preview_gun(wid)
+		root.parent = arm
+		root.parent_type = "BONE"
+		root.parent_bone = "weapon"
+		root.matrix_world = arm.matrix_world @ arm.data.bones["weapon"].matrix_local
+	arm.data.pose_position = "POSE"
+
+
 def hero_sheet(arm, made, poses, name, cam_offset=(1.3, 2.6, 0.55), target=(0, 0.1, 0.95), scale=2.2, size=(420, 640)):
 	"""A few poses rendered with Cycles, side by side."""
 	scn = bpy.context.scene
-	scn.render.engine = "CYCLES"
-	scn.cycles.device = "CPU"
+	import gunkit as gk
+	gk.use_gpu(scn)
 	scn.cycles.samples = 24
 	scn.cycles.use_denoising = True
 	scn.view_settings.view_transform = "AgX"
+	scn.view_settings.look = "AgX - Medium High Contrast"
+	scn.view_settings.exposure = -0.3
 	scn.render.resolution_x, scn.render.resolution_y = size
 	scn.render.film_transparent = False
 	if scn.world is None:
@@ -218,7 +246,7 @@ def hero_sheet(arm, made, poses, name, cam_offset=(1.3, 2.6, 0.55), target=(0, 0
 	scn.world.use_nodes = True
 	scn.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.05, 0.055, 0.06, 1)
 	if "Key" not in bpy.data.objects:
-		for lname, loc, energy in (("Key", (2.5, 3.5, 3.5), 900), ("Rim", (-2.5, -2.0, 2.8), 500), ("Fill", (-2.0, 3.0, 1.0), 200)):
+		for lname, loc, energy in (("Key", (2.5, 3.5, 3.5), 650), ("Rim", (-2.5, -2.0, 2.8), 385), ("Fill", (-2.0, 3.0, 1.0), 145)):
 			ld = bpy.data.lights.new(lname, "AREA")
 			ld.energy = energy
 			ld.size = 2.5
@@ -269,6 +297,20 @@ def hero_sheet(arm, made, poses, name, cam_offset=(1.3, 2.6, 0.55), target=(0, 0
 	print("HERO", name)
 
 
+def load_saved_operator(path):
+	"""Read the rig, meshes and original actions directly from the saved scene."""
+	bpy.ops.wm.open_mainfile(filepath=path)
+	arm = bpy.data.objects["Armature"]
+	tracks = arm.animation_data.nla_tracks
+	made = []
+	for name, _, loop, _ in op_anims.CLIPS:
+		strip = tracks[name].strips[0]
+		act = strip.action
+		made.append((name, act, round(act.frame_range[1]), loop, strip.action_slot))
+	bodies = [bpy.data.objects[name] for name in ("Body_M", "Body_F")]
+	return arm, bodies, made
+
+
 def main():
 	argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 	sticks = "--sticks" in argv
@@ -277,20 +319,26 @@ def main():
 		only = argv[argv.index("--only") + 1].split(",")
 	os.makedirs(OUT, exist_ok=True)
 	os.makedirs(BUILD, exist_ok=True)
-	clear_scene()
-	arm = op_rig.build_armature()
-	if sticks:
-		stick_figure(arm)
+	import op_body
+	path = os.path.join(BUILD, "operator.blend")
+	if "--finish-existing" in argv:
+		arm, bodies, made = load_saved_operator(path)
+		op_body.finish(arm, bodies, BUILD)
 	else:
-		import op_body
-		op_body.build(arm)
-	made = make_actions(arm, only)
+		clear_scene()
+		arm = op_rig.build_armature()
+		if sticks:
+			stick_figure(arm)
+		else:
+			bodies, _gear = op_body.build(arm)
+			op_body.finish(arm, bodies, BUILD)
+		made = make_actions(arm, only)
 	print("CLIPS", len(made))
-	bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BUILD, "operator.blend"))
+	bpy.ops.wm.save_as_mainfile(filepath=path)
 	if not sticks:
 		op_body.export(arm, os.path.join(OUT, "operator.glb"))
 	if "--hero" in argv:
-		proxy_gun(arm)
+		preview_weapons(arm)
 		body_f = bpy.data.objects.get("Body_F")
 		if body_f:
 			body_f.hide_render = True
@@ -302,6 +350,8 @@ def main():
 			body_f.hide_render = False
 			bpy.data.objects["Body_M"].hide_render = True
 			hero_sheet(arm, made, [("Idle", 0.0), ("Aim_C_M", 0.0)], "female")
+			body_f.hide_render = True
+			bpy.data.objects["Body_M"].hide_render = False
 	if "--no-preview" not in argv:
 		preview_pages(arm, made)
 	print("OPERATOR DONE")

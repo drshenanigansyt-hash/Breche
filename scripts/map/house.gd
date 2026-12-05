@@ -82,6 +82,7 @@ const BOUNDS := Rect2(-30, -32, 80, 72)
 var walls: Array = []
 var hatches: Array = []
 var barricade_slots: Array = []
+var rappel_routes: Array[Dictionary] = []
 var nav_links: Array = []
 var nav_region: NavigationRegion3D
 var geo: Node3D
@@ -100,9 +101,11 @@ func build() -> void:
 	_stairs()
 	_roofs()
 	_furniture()
+	_joinery()
 	_exterior_props()
 	_lights()
 	_window_links()
+	_rappel_routes()
 
 
 # ---------------------------------------------------------------- queries
@@ -124,6 +127,23 @@ func room_at(p: Vector3) -> String:
 
 func is_inside(p: Vector3) -> bool:
 	return ROOMS.has(room_at(p))
+
+
+func rappel_near(p: Vector3, facing: Vector3) -> Dictionary:
+	var best := {}
+	var distance := 1.30
+	for route in rappel_routes:
+		var foot: Vector3 = route.foot
+		var outward: Vector3 = route.outward
+		if absf(p.y - foot.y) > 0.38 or facing.dot(outward) > -0.43:
+			continue
+		if (p - foot).dot(outward) < -0.13:
+			continue
+		var d := Vector2(p.x - foot.x, p.z - foot.z).length()
+		if d < distance:
+			distance = d
+			best = route
+	return best
 
 
 func room_center(room: String) -> Vector3:
@@ -196,14 +216,15 @@ func _environment() -> void:
 	sm.panorama = load(Assets.PH + "hdri/farmland_overcast_1k.hdr")
 	sky.sky_material = sm
 	env.sky = sky
+	env.background_energy_multiplier = 0.77
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.45
+	env.ambient_light_energy = 0.36
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.82
+	env.tonemap_exposure = 0.86
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
-	env.ssao_intensity = 2.2
+	env.ssao_intensity = 1.65
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.fog_enabled = true
@@ -219,9 +240,10 @@ func _environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color(1.0, 0.96, 0.9)
-	sun.light_energy = 1.25
+	sun.light_energy = 1.14
+	sun.light_angular_distance = 1.20
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 80.0
+	sun.directional_shadow_max_distance = 65.0
 	sun.rotation_degrees = Vector3(-48, -32, 0)
 	add_child(sun)
 
@@ -317,13 +339,27 @@ func _ground() -> void:
 	var drive := Rect2(14.5, 14.15, 5.0, 6.35)
 	var path := Rect2(9.5, 14.15, 1.7, 6.35)
 	var grass := _rects_without(BOUNDS, [house, street, walk, drive, path])
-	var grass_mat := _slab_mat("leafy_grass", "leafy_grass", 0.25, Color(0.62, 0.85, 0.45))
+	var grass_mat := _slab_mat("leafy_grass", "leafy_grass", 0.36, Color(0.56, 0.65, 0.48))
+	grass_mat.set_shader_parameter("ground_variation", 0.17)
 	for r in grass:
 		_box(Vector3(r.get_center().x, -0.25, r.get_center().y), Vector3(r.size.x, 0.5, r.size.y), grass_mat)
 	_box(Vector3(street.get_center().x, -0.24, street.get_center().y), Vector3(street.size.x, 0.5, street.size.y), _slab_mat("clean_asphalt", "clean_asphalt", 0.2))
 	var concrete := _slab_mat("garage_floor", "garage_floor", 0.3)
 	for r in [walk, drive, path]:
 		_box(Vector3(r.get_center().x, -0.24, r.get_center().y), Vector3(r.size.x, 0.5, r.size.y), concrete)
+	var curb := Assets.flat(Color(0.52, 0.51, 0.47), 0.94)
+	for z: float in [22.0, 30.0]:
+		for i in 40:
+			_box(Vector3(BOUNDS.position.x + i * 2.0 + 1.0, 0.035, z), Vector3(1.988, 0.09, 0.23), curb, false)
+	var road_paint := Assets.flat(Color(0.68, 0.67, 0.59), 0.92)
+	for i in 15:
+		_box(Vector3(-25.0 + i * 5.0, 0.012, 26.0), Vector3(2.35, 0.004, 0.09), road_paint, false)
+	var earth := _slab_mat("leafy_grass", "leafy_grass", 0.72, Color(0.42, 0.32, 0.22))
+	for bed: Vector3 in [Vector3(3.2, 0.02, 15.0), Vector3(12.8, 0.02, 15.0), Vector3(23.4, 0.02, 13.7)]:
+		_box(bed, Vector3(2.8, 0.07, 0.9), earth, false)
+		_box(bed + Vector3(0, 0.018, 0.47), Vector3(2.86, 0.12, 0.08), curb, false)
+		for offset: float in [-0.86, 0.0, 0.86]:
+			_place("potted_plant_01", bed + Vector3(offset, 0.035, 0), 67.0 + offset * 40.0, false)
 	# Map limits (invisible) and a wooden fence around the garden.
 	var b := BOUNDS
 	for wall in [Rect2(b.position.x - 1, b.position.y - 1, b.size.x + 2, 1), Rect2(b.position.x - 1, b.end.y, b.size.x + 2, 1),
@@ -384,6 +420,8 @@ func _floors() -> void:
 func _roofs() -> void:
 	var tiles := Assets.pbr("grey_roof_tiles", 0.5).duplicate() as StandardMaterial3D
 	tiles.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tiles.albedo_color = Color(0.67, 0.68, 0.69)
+	tiles.normal_scale = 0.65
 	var brick := Assets.pbr("red_brick_03", 0.5).duplicate() as StandardMaterial3D
 	brick.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_gable(Rect2(-0.5, -0.5, 15.0, 15.0), 6.4, 8.8, tiles, brick)
@@ -419,6 +457,11 @@ func _gable(r: Rect2, eave: float, ridge: float, roof_mat: Material, gable_mat: 
 	gm.mesh = gt.commit()
 	gm.material_override = gable_mat
 	geo.add_child(gm)
+	var gutter := Assets.flat(Color(0.17, 0.179, 0.183), 0.52, 0.24)
+	for z: float in [z0, z1]:
+		_box(Vector3(r.get_center().x, eave - 0.08, z), Vector3(r.size.x, 0.13, 0.18), gutter, false)
+	var ridge_cap := Assets.flat(Color(0.25, 0.255, 0.25), 0.8)
+	_box(Vector3(r.get_center().x, ridge, zc), Vector3(r.size.x, 0.12, 0.19), ridge_cap, false)
 
 
 func _stairs() -> void:
@@ -451,10 +494,27 @@ func _stairs() -> void:
 			var low := k * rise / steps
 			_box(Vector3(x, low * 0.5, STAIR.get_center().y), Vector3(depth, low, STAIR.size.y - 0.02), wood, true).get_child(1).queue_free()
 	# Railings around the stairwell on the upper floor (the top of the ramp opens onto the landing, east).
-	var rail := Assets.pbr("brown_planks_05", 0.8)
-	_box(Vector3(STAIR.position.x + (STAIR.size.x - 0.8) * 0.5, rise + 0.5, STAIR.end.y + 0.04), Vector3(STAIR.size.x - 0.8, 1.0, 0.08), rail)
-	_box(Vector3(STAIR.position.x - 0.04, rise + 0.5, STAIR.get_center().y), Vector3(0.08, 1.0, STAIR.size.y), rail)
-	_box(Vector3((STAIR.position.x + 10.0) * 0.5, rise + 0.5, STAIR.position.y - 0.04), Vector3(10.0 - STAIR.position.x, 1.0, 0.08), rail)
+	_railing(Vector2(STAIR.position.x, STAIR.end.y + 0.04), Vector2(STAIR.end.x - 0.8, STAIR.end.y + 0.04), rise)
+	_railing(Vector2(STAIR.position.x - 0.04, STAIR.position.y), Vector2(STAIR.position.x - 0.04, STAIR.end.y), rise)
+	_railing(Vector2(STAIR.position.x, STAIR.position.y - 0.04), Vector2(10.0, STAIR.position.y - 0.04), rise)
+
+
+func _railing(a: Vector2, b: Vector2, floor_y: float) -> void:
+	var along_x := absf(b.x - a.x) > absf(b.y - a.y)
+	var length := a.distance_to(b)
+	var center := (a + b) * 0.5
+	var horizontal := Vector3(length + 0.052, 0.05, 0.064) if along_x else Vector3(0.064, 0.05, length + 0.052)
+	var hitbox := _box(Vector3(center.x, floor_y + 0.50, center.y), Vector3(horizontal.x, 1.0, horizontal.z), null)
+	hitbox.get_child(1).queue_free()
+	var cap := Assets.pbr("brown_planks_05", 0.9, true, Color(0.56, 0.45, 0.36))
+	var metal := Assets.flat(Color(0.12, 0.13, 0.13), 0.46, 0.68)
+	_box(Vector3(center.x, floor_y + 0.975, center.y), horizontal, cap, false)
+	_box(Vector3(center.x, floor_y + 0.10, center.y), horizontal * Vector3(0.99, 0.62, 0.99), metal, false)
+	var count := maxi(2, ceili(length / 0.14))
+	for i in count + 1:
+		var point := a.lerp(b, float(i) / count)
+		var d := 0.048 if i == 0 or i == count else 0.028
+		_box(Vector3(point.x, floor_y + 0.5, point.y), Vector3(d, 1.0, d), metal, false)
 
 
 # ---------------------------------------------------------------- walls
@@ -522,6 +582,7 @@ func _make_panel(fl: int, axis: String, fixed: float, a: float, b: float, t: flo
 	d.setup(Destructible.Kind.EXTERIOR if exterior else Destructible.Kind.WALL, b - a, WALL_H, t, 0.25, openings, style)
 	d.transform = xf
 	d.rooms = [room_front, room_back]
+	d.openings = openings
 	d.reinforceable = can_reinforce
 	d.name = "Mur_%s_%s" % [room_front, room_back]
 	geo.add_child(d)
@@ -530,7 +591,7 @@ func _make_panel(fl: int, axis: String, fixed: float, a: float, b: float, t: flo
 
 
 func _add_barricade_slot(fl: int, axis: String, fixed: float, o: Array, t: float, exterior: bool) -> void:
-	if o[1] - o[0] > 3.0 or (fl == 1 and exterior):
+	if o[1] - o[0] > 3.0:
 		return
 	var y0: float = FLOOR_Y[fl]
 	var basis := Basis() if axis == "x" else Basis(Vector3.UP, -PI / 2.0)
@@ -540,8 +601,28 @@ func _add_barricade_slot(fl: int, axis: String, fixed: float, o: Array, t: float
 	var back := room_at(center - basis.z * 0.8 + Vector3(0, 0.5 - (o[3] - o[2]) * 0.5, 0))
 	barricade_slots.append({
 		"xf": Transform3D(basis, origin), "w": o[1] - o[0], "h": o[3] - o[2], "window": o[2] > 0.1,
-		"center": center, "rooms": [front, back], "floor": fl, "exterior": exterior, "node": null,
+		"center": center, "rooms": [front, back], "floor": fl, "exterior": exterior, "node": null, "thickness": t,
 	})
+
+
+func _rappel_routes() -> void:
+	for slot: Dictionary in barricade_slots:
+		if not slot.exterior or not slot.window or slot.floor != 1 or slot.h < 1.15:
+			continue
+		var xf: Transform3D = slot.xf
+		var outward := -xf.basis.z if ROOMS.has(slot.rooms[0]) else xf.basis.z
+		var midpoint: Vector3 = slot.center
+		var stand := midpoint + outward * (EXT_T * 0.5 + 0.44)
+		stand.y = 0.055
+		rappel_routes.append({
+			"foot": stand,
+			"outward": outward,
+			"tangent": Vector3.UP.cross(outward),
+			"width": maxf(0.0, float(slot.w) * 0.5 - 0.44),
+			"entry_y": xf.origin.y + 0.14,
+			"anchor": Vector3(midpoint.x, FLOOR_Y[1] + WALL_H + 0.13, midpoint.z) + outward * 0.27,
+			"slot": slot,
+		})
 
 
 ## Wooden barricade in a doorway or window.
@@ -654,8 +735,8 @@ func _on_surface_changed(d: Destructible) -> void:
 const PROP_HEIGHT := {"steel_frame_shelves_01": 2.0}
 
 
-func _place(id: String, pos: Vector3, rot_deg := 0.0, collide := true) -> Node3D:
-	var n := Assets.prop(id, collide, Assets.L_WORLD, PROP_HEIGHT.get(id, 0.0))
+func _place(id: String, pos: Vector3, rot_deg := 0.0, collide := true, own := false) -> Node3D:
+	var n := Assets.prop(id, collide, Assets.L_WORLD, PROP_HEIGHT.get(id, 0.0), own)
 	n.position = pos
 	n.rotation_degrees.y = rot_deg
 	geo.add_child(n)
@@ -707,17 +788,222 @@ func _furniture() -> void:
 	_place("old_bed_frame", Vector3(12.5, y1, 2.0), -90)
 	_place("Shelf_01", Vector3(10.4, y1, 7.6), 90)
 	_place("cardboard_box_01", Vector3(13.4, y1, 6.0))
-	# Salle de bain: a tub and a sink unit (simple shapes).
-	var white := Assets.flat(Color(0.92, 0.93, 0.95), 0.25)
-	_box(Vector3(18.8, y1 + 0.3, 4.6), Vector3(2.2, 0.6, 0.9), white)
-	_box(Vector3(15.0, y1 + 0.45, 0.45), Vector3(1.0, 0.9, 0.6), white)
+	# Salle de bain: sink under the north wall, tub along the south wall, toilet against the east wall.
+	_place("sink_vanity", Vector3(15.0, y1, 0.451), 180, true, true)
+	_place("bathtub", Vector3(18.75, y1, 5.4), 0, true, true)
+	_place("toilet", Vector3(19.539, y1, 1.0), 90, true, true)
 	# Palier
 	_place("potted_plant_01", Vector3(8.6, y1, 13.4))
-	# Ceiling light panels.
-	var panel := Assets.flat(Color(1.0, 0.97, 0.9), 0.4, 0.0, Color(1.0, 0.92, 0.8))
+	# Bedside lamps on side tables.
+	for spot: Vector3 in [Vector3(1.4, y1, 7.5), Vector3(8.6, 0, 13.4)]:
+		_lamp_on(spot)
+	# Ceiling lights, flush under the ceiling (the garage has its strip light).
 	for room in ROOMS:
-		var c := room_center(room)
-		_box(Vector3(c.x, c.y + 2.98, c.z), Vector3(0.6, 0.03, 0.6), panel, false)
+		if room != "Garage":
+			var c := room_center(room)
+			_place("ceiling_light", Vector3(c.x, c.y + WALL_H - 0.05, c.z), 0, false, true)
+	_wall_decor()
+
+
+## Props hung on walls: id -> [half depth, height] (back on local +Z, centred on the base).
+const HANG := {
+	"radiator": [0.056, 0.566], "wall_outlet": [0.014, 0.086], "wall_switch": [0.018, 0.09],
+	"picture_frame": [0.023, 0.448], "curtains": [0.072, 1.613],
+}
+
+## Hung props still up: [node, [[Destructible, cell], ...]]. They come down with the wall behind them.
+var _hung: Array = []
+
+
+func _wall_decor() -> void:
+	var y1: float = FLOOR_Y[1]
+	# Radiators under windows: [axis, fixed, u, floor y, side of the room].
+	for r: Array in [
+		["x", 0.0, 6.0, 0.0, 1], ["x", 0.0, 12.0, 0.0, 1], ["z", 0.0, 2.25, 0.0, 1], ["z", 0.0, 10.5, 0.0, 1],
+		["x", 0.0, 3.2, y1, 1], ["x", 0.0, 12.0, y1, 1], ["x", 0.0, 17.25, y1, 1], ["z", 0.0, 2.75, y1, 1],
+		["z", 0.0, 10.5, y1, 1], ["x", 14.0, 3.25, y1, -1], ["x", 14.0, 10.0, y1, -1],
+	]:
+		_hang("radiator", r[0], r[1], r[2], r[3], r[4], [Vector3(-0.4, 0.3, 0), Vector3(0.4, 0.3, 0)])
+	# Light switches beside the doors.
+	for s: Array in [
+		["x", 7.0, 5.95, 0.0, -1], ["x", 7.0, 5.95, 0.0, 1], ["z", 10.0, 3.75, 0.0, 1], ["x", 6.0, 15.75, 0.0, 1],
+		["x", 7.0, 5.95, y1, -1], ["x", 7.0, 5.95, y1, 1], ["z", 10.0, 3.75, y1, 1], ["z", 14.0, 1.75, y1, 1],
+	]:
+		_hang("wall_switch", s[0], s[1], s[2], s[3] + 1.1, s[4])
+	# Sockets near the floor.
+	for o: Array in [
+		["z", 8.0, 12.8, 0.0, -1], ["x", 7.0, 2.0, 0.0, -1], ["x", 9.0, 11.0, 0.0, -1],
+		["x", 7.0, 5.5, y1, -1], ["x", 0.0, 5.6, y1, 1], ["x", 7.0, 1.9, y1, 1], ["z", 10.0, 2.5, y1, 1],
+	]:
+		_hang("wall_outlet", o[0], o[1], o[2], o[3] + 0.3, o[4])
+	# Pictures: above the sofa and the bed, in the hall, the dining room, the office and on the landing.
+	for f: Array in [
+		["x", 7.0, 3.0, 0.0, 1], ["x", 7.0, 3.2, y1, 1], ["z", 14.0, 11.5, 0.0, -1],
+		["z", 14.0, 4.5, 0.0, -1], ["z", 8.0, 1.5, y1, -1], ["x", 9.0, 11.5, y1, 1],
+	]:
+		_hang("picture_frame", f[0], f[1], f[2], f[3] + 1.45, f[4])
+	# Curtains on the living room, dining room and bedroom windows: [axis, fixed, from, to, floor y, side].
+	for c: Array in [
+		["x", 14.0, 2.0, 4.5, 0.0, -1], ["z", 0.0, 9.5, 11.5, 0.0, 1], ["x", 0.0, 11.2, 12.8, 0.0, 1],
+		["x", 14.0, 2.0, 4.5, y1, -1], ["x", 0.0, 11.2, 12.8, y1, 1],
+	]:
+		_curtains(c[0], c[1], c[2], c[3], c[4], c[5])
+
+
+## Hangs `id` on the wall `axis`/`fixed` (as in WALLS) at `u` along it, base at height `y`,
+## facing the room on the `side` (+1/-1) of the wall. `spots`: points of the prop (local) that need the wall behind.
+func _hang(id: String, axis: String, fixed: float, u: float, y: float, side: int, spots: Array = []) -> Node3D:
+	var size: Array = HANG[id]
+	var hd: float = size[0]
+	var d := _wall_at(Vector3(u, y + 0.1, fixed) if axis == "x" else Vector3(fixed, y + 0.1, u))
+	var t := d.thickness if d else INT_T
+	var off := fixed + side * (t * 0.5 + hd)
+	var pos := Vector3(u, y, off) if axis == "x" else Vector3(off, y, u)
+	var rot := (180.0 if side > 0 else 0.0) if axis == "x" else (-90.0 if side > 0 else 90.0)
+	var n := _place(id, pos, rot, false, true)
+	if spots.is_empty():
+		spots = [Vector3(0, float(size[1]) * 0.5, 0)]
+	var basis := Basis(Vector3.UP, deg_to_rad(rot))
+	var cells: Array = []
+	for s: Vector3 in spots:
+		var p := pos + basis * (s + Vector3(0, 0, hd + 0.06))
+		var w := _wall_at(p)
+		if w == null:
+			continue
+		var cell := w.cell_at_local(w.transform.affine_inverse() * p)
+		if w.hp[cell] <= 0.0:
+			continue  # an opening: nothing to hold on to there
+		cells.append([w, cell])
+		if not w.changed.is_connected(_drop_hung):
+			w.changed.connect(_drop_hung)
+	if not cells.is_empty():
+		_hung.append([n, cells])
+	return n
+
+
+## Curtains drawn either side of the window opening from `a` to `b` along the wall.
+func _curtains(axis: String, fixed: float, a: float, b: float, y: float, side: int) -> void:
+	# The model's panels leave 0.58 m between them: slide them out past the window edges, stretch the pole.
+	var spread := maxf(0.0, (b - a) * 0.5 + 0.05 - 0.289)
+	var u := (a + b) * 0.5
+	var n := _hang("curtains", axis, fixed, u, y + 2.35 - 1.613, side,
+		[Vector3(-(0.525 + spread), 1.2, 0), Vector3(0.525 + spread, 1.2, 0)])
+	var left := n.find_child("CurtainLeft", true, false) as Node3D
+	var right := n.find_child("CurtainRight", true, false) as Node3D
+	var pole := n.find_child("CurtainPole", true, false) as Node3D
+	var rings := n.find_child("CurtainRings", true, false) as Node3D
+	if left:
+		left.position.x -= spread
+	if right:
+		right.position.x += spread
+	if pole:
+		pole.transform = Transform3D(Basis.from_scale(Vector3((0.824 + spread) / 0.824, 1, 1)), Vector3.ZERO) * pole.transform
+	if rings and spread > 0.0:
+		rings.visible = false  # one mesh for both sides: it no longer lines up with the moved panels
+
+
+## The wall panel containing `p` (house space), or null.
+func _wall_at(p: Vector3) -> Destructible:
+	for d: Destructible in walls:
+		var l := d.transform.affine_inverse() * p
+		if l.x >= 0.0 and l.x <= d.width and l.y >= 0.0 and l.y <= d.height and absf(l.z) <= d.thickness * 0.5 + 0.02:
+			return d
+	return null
+
+
+## A wall changed: hung props that lost at least half of what held them fall off in a puff of plaster.
+func _drop_hung() -> void:
+	for k in range(_hung.size() - 1, -1, -1):
+		var entry: Array = _hung[k]
+		var n: Node3D = entry[0]
+		var cells: Array = entry[1]
+		var gone := 0
+		for c: Array in cells:
+			if (c[0] as Destructible).hp[int(c[1])] <= 0.0:
+				gone += 1
+		if gone * 2 < cells.size():
+			continue
+		_hung.remove_at(k)
+		if is_instance_valid(n):
+			var front := n.global_basis * Vector3.FORWARD
+			Effects.burst(n.global_position + Vector3(0, 0.2, 0), front, Color(0.9, 0.89, 0.86), 6, 0.04, false, "plaster")
+			n.queue_free()
+
+
+## A bedside lamp on the side table at `spot`, with a small warm light under its shade.
+func _lamp_on(spot: Vector3) -> void:
+	var table: Node3D = null
+	for c in geo.get_children():
+		if c is Node3D and (c as Node3D).position.is_equal_approx(spot):
+			table = c
+			break
+	var top := spot.y + (Assets.aabb_of(table).end.y if table else 0.6)
+	_place("bedside_lamp", Vector3(spot.x, top, spot.z), 180, false, true)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.78, 0.5)
+	l.light_energy = 0.6
+	l.omni_range = 2.5
+	l.position = Vector3(spot.x, top + 0.34, spot.z)
+	geo.add_child(l)
+
+
+func _joinery() -> void:
+	var paint := Assets.flat(Color(0.69, 0.655, 0.59), 0.62)
+	var shadow := Assets.flat(Color(0.30, 0.27, 0.22), 0.74)
+	var casing := Assets.flat(Color(0.38, 0.36, 0.31), 0.64)
+	var stone := Assets.pbr("plastered_wall_04", 0.85, true, Color(0.46, 0.44, 0.40))
+	for wall: Destructible in walls:
+		for side in [-1, 1]:
+			if not ROOMS.has(wall.rooms[0 if side == 1 else 1]):
+				continue
+			var start := -1
+			for x in wall.cols + 1:
+				var solid := x < wall.cols and wall.hp[x] > 0.0
+				if solid and start < 0:
+					start = x
+				elif not solid and start >= 0:
+					var length := float(x - start) * wall.cell_w
+					var u := float(start + x) * 0.5 * wall.cell_w
+					var trim := Node3D.new()
+					wall.add_child(trim)
+					var z := float(side) * (wall.thickness * 0.5 + 0.017)
+					_box(Vector3(u, 0.064, z), Vector3(length, 0.115, 0.034), paint, false, trim)
+					_box(Vector3(u, 0.126, z), Vector3(length, 0.014, 0.036), shadow, false, trim)
+					var holds: Array = []
+					for i in range(start, x):
+						holds.append([wall, i])
+					_hung.append([trim, holds])
+					start = -1
+		for opening: Rect2 in wall.openings:
+			_trim_opening(wall, opening, casing if wall.kind == Destructible.Kind.EXTERIOR else paint, stone)
+		if not wall.changed.is_connected(_drop_hung):
+			wall.changed.connect(_drop_hung)
+
+
+func _trim_opening(wall: Destructible, opening: Rect2, face: Material, sill: Material) -> void:
+	var lo_x := ceili(opening.position.x / wall.cell_w - 0.5)
+	var hi_x := ceili(opening.end.x / wall.cell_w - 0.5)
+	var lo_y := ceili(opening.position.y / wall.cell_h - 0.5)
+	var hi_y := ceili(opening.end.y / wall.cell_h - 0.5)
+	var x0 := float(lo_x) * wall.cell_w
+	var x1 := float(hi_x) * wall.cell_w
+	var y0 := float(lo_y) * wall.cell_h
+	var y1 := float(hi_y) * wall.cell_h
+	var trim := Node3D.new()
+	wall.add_child(trim)
+	var lip := 0.046
+	var depth := wall.thickness + 0.052
+	for x in [x0 - lip * 0.49, x1 + lip * 0.49]:
+		_box(Vector3(x, (y0 + y1) * 0.5, 0), Vector3(lip, y1 - y0, depth), face, false, trim)
+	_box(Vector3((x0 + x1) * 0.5, y1 + lip * 0.5, 0), Vector3(x1 - x0 + lip * 2.0, lip, depth), face, false, trim)
+	if lo_y > 0:
+		_box(Vector3((x0 + x1) * 0.5, y0 - 0.028, 0), Vector3(x1 - x0 + lip * 3.4, 0.058, depth + 0.15), sill, false, trim)
+	var holds: Array = []
+	for p: Vector2i in [Vector2i(lo_x - 1, lo_y), Vector2i(hi_x, lo_y), Vector2i(lo_x, hi_y), Vector2i(hi_x - 1, hi_y)]:
+		if p.x >= 0 and p.x < wall.cols and p.y >= 0 and p.y < wall.rows and wall.hp[p.y * wall.cols + p.x] > 0.0:
+			holds.append([wall, p.y * wall.cols + p.x])
+	if not holds.is_empty():
+		_hung.append([trim, holds])
 
 
 func _exterior_props() -> void:
@@ -729,6 +1015,8 @@ func _exterior_props() -> void:
 	_place("street_lamp_01", Vector3(1.0, 0, 21.0), 0, true)
 	_place("street_lamp_01", Vector3(21.0, 0, 21.0), 0, true)
 	_place("metal_trash_can", Vector3(20.9, 0, 15.2))
+	for point in [Vector3(1.95, 0, 14.49), Vector3(11.45, 0, 14.55), Vector3(3.88, 0, -0.65)]:
+		_place("potted_plant_01", point, 0.0, false)
 	_place("utility_box_01", Vector3(21.0, 0, 3.0), -90)
 	_place("wooden_crate_01", Vector3(6.0, 0, -6.0))
 	_place("wooden_crate_01", Vector3(6.9, 0, -6.2), 20)
@@ -746,13 +1034,17 @@ func _lights() -> void:
 	for room in ROOMS:
 		var c := room_center(room)
 		var rect: Rect2 = ROOMS[room][1]
-		var l := OmniLight3D.new()
-		l.light_color = Color(1.0, 0.9, 0.76)
-		l.light_energy = 1.35
-		l.omni_range = maxf(rect.size.x, rect.size.y) * 0.85 + 1.5
-		l.omni_attenuation = 1.2
+		var l := SpotLight3D.new()
+		var warm: bool = room in ["Salon", "Chambre parentale", "Salle à manger", "Hall"]
+		l.light_color = Color(1.0, 0.87, 0.72) if warm else Color(0.91, 0.95, 1.0)
+		l.light_energy = 2.25 if warm else 1.95
+		l.spot_range = maxf(rect.size.x, rect.size.y) * 0.61 + 2.4
+		l.spot_angle = 78.0
+		l.spot_angle_attenuation = 0.54
+		l.spot_attenuation = 1.10
 		l.shadow_enabled = true
-		l.position = Vector3(c.x, c.y + 2.35, c.z)
+		l.position = Vector3(c.x, c.y + WALL_H - 0.125, c.z)
+		l.rotation_degrees.x = -90.0
 		add_child(l)
 	for p in [Vector3(1.0, 5.0, 21.0), Vector3(21.0, 5.0, 21.0)]:
 		var s := OmniLight3D.new()

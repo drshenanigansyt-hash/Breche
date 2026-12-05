@@ -1,7 +1,5 @@
 shader_type spatial;
-// Destructible wall cells (MultiMesh). World-space triplanar texturing so the cells read as one wall.
-// The face pointing along front_dir uses set A, the opposite face set B, cut edges use set B darker.
-// When reinforced, the defenders' side shows the metal reinforcement (set R).
+// Continuous paint and brick on the faces, distinct layers exposed by a fracture.
 
 uniform sampler2D albedo_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_a : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -18,15 +16,31 @@ uniform vec3 front_dir = vec3(0.0, 0.0, 1.0);
 uniform float scale_a = 0.5;
 uniform float scale_b = 0.5;
 uniform float scale_r = 0.5;
+uniform int wall_kind = 0;
+uniform float half_depth = 0.1;
+uniform float course_height = 0.25;
 // 0 = not reinforced, 1 = front face is metal, -1 = back face is metal.
 uniform float reinforced = 0.0;
 
 varying vec3 wpos;
 varying vec3 wnorm;
+varying vec3 wall_point;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	wall_point = VERTEX;
+}
+
+float grain(vec3 p) {
+	vec3 a = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 o = vec4(0.0, 1.0, 113.0, 114.0);
+	vec4 h0 = fract(sin(dot(a, vec3(1.0, 113.0, 57.0)) + o) * 43758.5453);
+	vec4 h1 = fract(sin(dot(a, vec3(1.0, 113.0, 57.0)) + o + 57.0) * 43758.5453);
+	vec4 h = mix(h0, h1, f.z);
+	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 
 vec2 plane_uv(vec3 p, vec3 n) {
@@ -46,7 +60,32 @@ void fragment() {
 	vec3 alb;
 	vec3 nrm;
 	vec3 arm;
-	if (metal) {
+	if (COLOR.g > 0.5) {
+		float z = wall_point.z / half_depth;
+		float mottled = grain(wpos * 54.0) * 0.66 + grain(wpos * 195.0) * 0.34;
+		if (reinforced * z > 0.80) {
+			metal = true;
+			alb = mix(vec3(0.18, 0.20, 0.21), vec3(0.46, 0.43, 0.39), mottled);
+			arm = vec3(1.0, 0.62, 0.78);
+		} else if (wall_kind == 1) {
+			float bed = smoothstep(0.013, 0.024, abs(fract((wpos.y + grain(wpos * 11.0) * 0.022) * 12.5) - 0.5) * 0.08);
+			vec3 inner = mix(vec3(0.28, 0.24, 0.20), vec3(0.44, 0.18, 0.095), bed);
+			alb = inner * mix(0.51, 1.28, mottled);
+			arm = vec3(0.86, 0.96, 0.0);
+		} else if (wall_kind >= 2) {
+			float fiber = grain(wall_point * vec3(11.0, 170.0, 170.0));
+			alb = mix(vec3(0.20, 0.095, 0.043), vec3(0.59, 0.38, 0.18), fiber);
+			arm = vec3(0.84, 0.89, 0.0);
+		} else {
+			float paper = smoothstep(0.64, 0.86, abs(z));
+			float timber = 1.0 - smoothstep(0.056, 0.080, abs(fract(wall_point.x * 2.6 + 0.3) - 0.5));
+			vec3 insulation = mix(vec3(0.25, 0.20, 0.13), vec3(0.49, 0.34, 0.18), timber);
+			alb = mix(insulation, vec3(0.78, 0.70, 0.58), max(paper, COLOR.b));
+			alb *= mix(0.68, 1.17, mottled);
+			arm = vec3(0.80, 0.94, 0.0);
+		}
+		nrm = vec3(0.5, 0.5, 1.0);
+	} else if (metal) {
 		vec2 u = uv * scale_r;
 		alb = texture(albedo_r, u).rgb;
 		nrm = texture(normal_r, u).rgb;
@@ -66,6 +105,10 @@ void fragment() {
 			alb *= 0.62;
 			arm.g = 0.95;
 		}
+	}
+	if (wall_kind == 3 && COLOR.g < 0.5) {
+		float seam = smoothstep(0.0, 0.022, abs(fract(wall_point.y / course_height + 0.5) - 0.5));
+		alb *= mix(0.52, 1.0, seam);
 	}
 	ALBEDO = alb;
 	NORMAL_MAP = nrm;

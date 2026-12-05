@@ -9,6 +9,7 @@ Godot's forward (-Z) once exported. Materials named "Tint_Main" and "Tint_Accent
 in the game (team and operator colours). Everything else keeps its own colour.
 
 Also saves build/blender/breche_models.blend and a preview render build/blender/breche_models.png.
+Use --tints-only to rebuild the team-tinted equipment and write the breche_tints preview.
 """
 import bpy
 import bmesh
@@ -224,6 +225,7 @@ def gmat(name, color, metal=0.0, rough=0.5, emit=None, strength=1.0):
 
 
 G = {}
+TEAM_TINTS = {"Tint_Main", "Tint_Accent"}
 
 
 def make_materials():
@@ -291,6 +293,9 @@ def register_finishes():
 			# Preserve optical and emissive materials for the corresponding runtime surfaces.
 			continue
 		wear = tuple(min(0.9, v * 1.55 + 0.016) for v in color)
+		if mat.name in TEAM_TINTS:
+			color = (0.8, 0.8, 0.8)
+			wear = (0.94, 0.94, 0.94)
 		grain = "cast"
 		bump, edge = 0.14, 0.0007
 		if key in cloth:
@@ -1078,9 +1083,11 @@ def main():
 	want = [a for a in argv if not a.startswith("--")]
 	do_preview = "--no-preview" not in argv
 	stats_only = "--stats-only" in argv
+	tints_only = "--tints-only" in argv
 	os.makedirs(OUT, exist_ok=True)
 	os.makedirs(BUILD, exist_ok=True)
-	blend_path = os.path.join(BUILD, "breche_models.blend")
+	basename = "breche_tints" if tints_only else "breche_models"
+	blend_path = os.path.join(BUILD, basename + ".blend")
 	if "--reexport" in argv:
 		bpy.ops.wm.open_mainfile(filepath=blend_path)
 		for name, _ in MODELS:
@@ -1097,13 +1104,19 @@ def main():
 	scn = bpy.context.scene
 	built = []
 	for name, fn in MODELS:
-		if want and name not in want:
+		if want and name not in want and not tints_only:
 			continue
 		c = bpy.data.collections.new(name)
 		scn.collection.children.link(c)
 		root = bpy.data.objects.new(name + "_root", None)
 		c.objects.link(root)
 		fn(c, root)
+		if tints_only:
+			if want and name not in want:
+				continue
+			if not any(slot.material and slot.material.name in TEAM_TINTS
+					   for obj in c.all_objects for slot in obj.material_slots):
+				continue
 		bpy.context.view_layer.update()
 		if stats_only:
 			tris, size, low = stats(c)
@@ -1119,7 +1132,7 @@ def main():
 		return
 	bpy.ops.wm.save_as_mainfile(filepath=blend_path)
 	if do_preview and built:
-		sheet(built, "breche_models", columns=6, size=(390, 320))
+		sheet(built, basename, columns=4 if tints_only else 6, size=(390, 320))
 	print("BUILD DONE", len(built))
 
 

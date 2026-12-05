@@ -1,6 +1,8 @@
 """Operator body (combat suit and balaclava, male and female builds) and the gear worn over it,
 skinned to the skeleton of op_rig.py. The body is modelled with metaballs, then decimated."""
 import math
+import os
+from array import array
 import bpy
 import bmesh
 from mathutils import Vector, Matrix, Quaternion
@@ -359,6 +361,87 @@ def build(arm):
 	return bodies, gear
 
 
+def tailor(body):
+	"""Shape fabric folds on the existing vertices after transfer of the rig weights."""
+	mesh = body.data
+	if mesh.get("breche_tailored"):
+		return
+	normals = [v.normal.copy() for v in mesh.vertices]
+	for v, normal in zip(mesh.vertices, normals):
+		x, y, z = v.co
+		a = abs(x)
+		pants = math.exp(-((a - .112) / .096) ** 4)
+		knee = math.exp(-((z - .515 - .11 * y) / .077) ** 2)
+		hip = math.exp(-((z - .805 + .23 * y) / .079) ** 2)
+		arm = math.exp(-((a - .387) / .083) ** 2 - ((z - 1.194) / .150) ** 2)
+		leg_folds = 0.0025 * math.sin(181 * z + 24 * y + 31 * a) * (knee + .60 * hip) * pants
+		elbow_folds = 0.0026 * math.sin(143 * (z - .32 * a) + 32 * y) * arm
+		outer_seam = .00135 * math.exp(-(y / .013) ** 2 - ((z - .64) / .23) ** 4)
+		outer_seam *= max(0.0, min(1.0, (a - .107) / .056))
+		v.co += normal * (leg_folds + elbow_folds + outer_seam)
+	mesh.update()
+	mesh["breche_tailored"] = True
+
+
+def skin_signature(arm):
+	"""Record bind matrices, polygons and vertex groups without inspecting positions."""
+	bones = tuple((b.name, tuple(tuple(row) for row in b.matrix_local)) for b in arm.data.bones)
+	meshes = []
+	for obj in sorted(arm.children, key=lambda item: item.name):
+		if obj.type == "MESH":
+			meshes.append((obj.name, tuple(g.name for g in obj.vertex_groups),
+						   tuple(tuple((g.group, g.weight) for g in v.groups) for v in obj.data.vertices),
+						   tuple(tuple(p.vertices) for p in obj.data.polygons)))
+	return bones, tuple(meshes)
+
+
+def finish(arm, bodies, build_dir):
+	"""Bake cloth at rest on proxies so the skinned mesh data stays linked to the armature."""
+	import gunkit as gk
+
+	before = skin_signature(arm)
+	suit = gk.look("Tint_Suit", (.8, .8, .8), rough=.81, grain="cloth", grain_scale=.67,
+				   bump=.26, dirt=.29, rough_var=.14, tone_var=.24, edge_r=.00075)
+	mask = gk.look("G_Balaclava", (.029, .034, .032), rough=.79, grain="cloth", grain_scale=.93,
+				   bump=.29, dirt=.19, rough_var=.12, tone_var=.22, edge_r=.00055)
+	collection = bpy.data.collections.new("OperatorCloth")
+	bpy.context.scene.collection.children.link(collection)
+	copies = []
+	for i, body in enumerate(bodies):
+		tailor(body)
+		proxy = bpy.data.objects.new(body.name + "_Bake", body.data.copy())
+		collection.objects.link(proxy)
+		proxy.location.x = i * 1.45
+		proxy.data.materials[0] = suit
+		proxy.data.materials[1] = mask
+		copies.append(proxy)
+	bpy.context.view_layer.update()
+	gk.bake_gun(collection, None, 2048, os.path.join(build_dir, "operator_textures"), preserve_objects=True, samples=24)
+	suit_baked, mask_baked = copies[0].data.materials[:]
+	suit_baked.diffuse_color = (.122, .144, .108, 1)
+	mask_baked.diffuse_color = (.029, .034, .032, 1)
+	for body, proxy in zip(bodies, copies):
+		assert len(body.data.loops) == len(proxy.data.loops), body.name
+		coords = array("f", [0.0]) * (len(body.data.loops) * 2)
+		proxy.data.uv_layers.active.uv.foreach_get("vector", coords)
+		uv = body.data.uv_layers.get("UVMap") or body.data.uv_layers.new(name="UVMap")
+		uv.uv.foreach_set("vector", coords)
+		body.data.materials[0] = suit_baked
+		body.data.materials[1] = mask_baked
+		mesh = proxy.data
+		bpy.data.objects.remove(proxy, do_unlink=True)
+		bpy.data.meshes.remove(mesh)
+	bpy.data.collections.remove(collection)
+	for source, baked, name in ((suit, suit_baked, "Tint_Suit"), (mask, mask_baked, "G_Balaclava")):
+		if source.users:
+			source.name = name + "_Source"
+		else:
+			bpy.data.materials.remove(source)
+		baked.name = name
+	assert skin_signature(arm) == before, "Operator skinning or topology changed"
+	print("SKIN VERIFIED", *(body.name for body in bodies), flush=True)
+
+
 def export(arm, path):
 	for o in bpy.context.scene.objects:
 		o.select_set(False)
@@ -366,7 +449,7 @@ def export(arm, path):
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = arm
 	bpy.ops.export_scene.gltf(
-		filepath=path, export_format="GLB", use_selection=True, export_apply=False, export_yup=True,
+		filepath=path, export_format="GLB", use_selection=True, export_apply=False, export_yup=True, export_tangents=True,
 		export_animations=True, export_animation_mode="ACTIONS", export_force_sampling=True,
 		export_def_bones=False, export_anim_single_armature=True, export_cameras=False, export_lights=False,
 		export_skins=True, export_morph=False)

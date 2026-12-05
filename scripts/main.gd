@@ -233,7 +233,7 @@ func show_controls(back: Callable) -> void:
 	v.add_child(_label("COMMANDES", 40, ACCENT))
 	var rows := [
 		["move_forward", "Avancer"], ["move_back", "Reculer"], ["move_left", "Gauche"], ["move_right", "Droite"],
-		["sprint", "Sprint"], ["crouch", "S'accroupir"], ["vault", "Escalader / sauter (drone)"],
+		["sprint", "Sprint"], ["crouch", "S'accroupir"], ["vault", "Escalader / corde / fenêtre / saut du drone"],
 		["lean_left", "Se pencher à gauche"], ["lean_right", "Se pencher à droite"], ["reload", "Recharger"],
 		["interact", "Interagir (maintenir) : renforcer, barricader, poser / désactiver"],
 		["melee", "Coup de crosse (casse les barricades)"], ["primary", "Arme principale"], ["secondary", "Arme secondaire"],

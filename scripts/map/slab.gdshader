@@ -10,6 +10,7 @@ uniform sampler2D arm_bottom : hint_default_white, filter_linear_mipmap_anisotro
 uniform float scale_top = 0.5;
 uniform float scale_bottom = 0.4;
 uniform vec3 tint_top : source_color = vec3(1.0);
+uniform float ground_variation = 0.0;
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -28,6 +29,8 @@ void fragment() {
 	if (wnorm.y > 0.5) {
 		vec2 u = uv * scale_top;
 		alb = texture(albedo_top, u).rgb * tint_top;
+		float shade = 0.57 * cos(wpos.x * 0.28 + wpos.z * 0.36) + 0.43 * sin(wpos.x * 0.51 - wpos.z * 0.17);
+		alb *= 1.0 + ground_variation * shade;
 		nrm = texture(normal_top, u).rgb;
 		arm = texture(arm_top, u).rgb;
 	} else {

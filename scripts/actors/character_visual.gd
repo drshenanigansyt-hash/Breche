@@ -206,7 +206,7 @@ func cancel_reload() -> void:
 
 func flash() -> void:
 	if gun and gun.has_meta("muzzle"):
-		Effects.muzzle_flash(gun, gun.get_meta("muzzle"), _layer)
+		Effects.muzzle_flash(gun, gun.get_meta("muzzle"), _layer, Effects.flash_kind(_gun_id))
 
 
 ## fall_forward: shot from behind.

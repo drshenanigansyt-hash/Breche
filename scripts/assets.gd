@@ -184,17 +184,101 @@ func tint(node: Node, main: Material, accent: Material = null, suit: Material = 
 			var mat := mi.mesh.surface_get_material(i)
 			if mat == null:
 				continue
+			var want: Material = null
 			if mat.resource_name.begins_with("Tint_Main"):
-				mi.set_surface_override_material(i, main)
+				want = main
 			elif accent != null and mat.resource_name.begins_with("Tint_Accent"):
-				mi.set_surface_override_material(i, accent)
+				want = accent
 			elif suit != null and mat.resource_name.begins_with("Tint_Suit"):
-				mi.set_surface_override_material(i, suit)
+				want = suit
+			if want != null:
+				mi.set_surface_override_material(i, _tinted(mat, want, mi.mesh, i))
 
 
-## A Poly Haven model at real scale. With `collide`, a static box matching its bounds is added.
-func prop(id: String, collide := false, layer := L_WORLD, height := 0.0) -> Node3D:
-	var inst: Node3D = scene("%smodels/%s/%s.gltf" % [PH, id, id]).instantiate()
+## A baked model keeps its maps under the team colour. Its colour map (one atlas for the whole model)
+## is kept when the part of it this surface uses is neutral grey (weave, wear), scaled so that its mean
+## comes out as the tint; a coloured or unreadable one is dropped. A plain model takes the flat material.
+func _tinted(original: Material, flat_mat: Material, mesh: Mesh, surface: int) -> Material:
+	var src := original as BaseMaterial3D
+	var flat := flat_mat as BaseMaterial3D
+	if src == null or flat == null or (src.normal_texture == null and src.roughness_texture == null and src.albedo_texture == null):
+		return flat_mat
+	var key := "tint|%d|%s" % [src.get_instance_id(), flat.albedo_color]
+	if not _materials.has(key):
+		var d := src.duplicate() as BaseMaterial3D
+		d.albedo_color = flat.albedo_color
+		if src.albedo_texture:
+			var mean := _region_mean(src.albedo_texture, mesh, surface)
+			if not neutral_map(mean):
+				d.albedo_texture = null
+			else:
+				# Shading multiplies in linear space: colour = tint / mean of the map.
+				var m := mean.srgb_to_linear()
+				var want := flat.albedo_color.srgb_to_linear()
+				d.albedo_color = Color(want.r / maxf(m.r, 0.02), want.g / maxf(m.g, 0.02), want.b / maxf(m.b, 0.02)).linear_to_srgb()
+		_materials[key] = d
+	return _materials[key]
+
+
+var _texture_means := {}
+var _small_maps := {}
+
+
+## Whether a colour map whose used part averages `mean` can stay under a tint: neutral grey only.
+static func neutral_map(mean: Color) -> bool:
+	return mean.r >= 0.0 and maxf(mean.r, maxf(mean.g, mean.b)) - minf(mean.r, minf(mean.g, mean.b)) <= 0.06
+
+
+## Mean colour of `tex` where `surface` of `mesh` maps it (cached). Red below zero when unknown
+## (no mesh data without a renderer).
+func _region_mean(tex: Texture2D, mesh: Mesh, surface: int) -> Color:
+	var key := "%d|%d|%d" % [tex.get_instance_id(), mesh.get_instance_id(), surface]
+	if not _texture_means.has(key):
+		var arrays := mesh.surface_get_arrays(surface)
+		var uvs := PackedVector2Array()
+		if arrays.size() > Mesh.ARRAY_TEX_UV and arrays[Mesh.ARRAY_TEX_UV] != null:
+			uvs = arrays[Mesh.ARRAY_TEX_UV]
+		_texture_means[key] = map_mean(tex, uvs)
+	return _texture_means[key]
+
+
+## Mean colour of `tex` sampled at the given UVs (up to 4000 of them). Red below zero when unknown.
+func map_mean(tex: Texture2D, uvs: PackedVector2Array) -> Color:
+	var mean := Color(-1, -1, -1)
+	var img := _small_map(tex)
+	if img != null and not uvs.is_empty():
+		var w := img.get_width()
+		var h := img.get_height()
+		var sum := Color(0, 0, 0, 0)
+		var count := 0
+		for k in range(0, uvs.size(), maxi(1, floori(uvs.size() / 4000.0))):
+			var uv := uvs[k]
+			sum += img.get_pixel(clampi(int(fposmod(uv.x, 1.0) * w), 0, w - 1), clampi(int(fposmod(uv.y, 1.0) * h), 0, h - 1))
+			count += 1
+		mean = sum / float(count)
+	return mean
+
+
+## A 256 px decoded copy of a texture (cached), for colour sampling.
+func _small_map(tex: Texture2D) -> Image:
+	var id := tex.get_instance_id()
+	if not _small_maps.has(id):
+		var img := tex.get_image()
+		if img != null and not img.is_empty():
+			if img.is_compressed():
+				img.decompress()
+			img.convert(Image.FORMAT_RGBA8)
+			img.resize(256, 256, Image.INTERPOLATE_TRILINEAR)
+		else:
+			img = null
+		_small_maps[id] = img
+	return _small_maps[id]
+
+
+## A Poly Haven model (or, with `own`, one of the game's own) at real scale. With `collide`, a static
+## box matching its bounds is added.
+func prop(id: String, collide := false, layer := L_WORLD, height := 0.0, own := false) -> Node3D:
+	var inst: Node3D = model(id) if own else scene("%smodels/%s/%s.gltf" % [PH, id, id]).instantiate()
 	if height > 0.0:
 		inst.scale = Vector3.ONE * (height / maxf(aabb_of(inst).size.y, 0.01))
 	if collide:
@@ -321,6 +405,8 @@ func sfx(sound_name: String) -> AudioStream:
 
 ## Positional one-shot sound. max_distance in metres.
 func play3d(sound_name: String, pos: Vector3, volume_db := 0.0, max_distance := 40.0, pitch := 1.0) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	var stream := sfx(sound_name)
 	var tree := get_tree()
 	if stream == null or tree.current_scene == null:
@@ -339,6 +425,8 @@ func play3d(sound_name: String, pos: Vector3, volume_db := 0.0, max_distance := 
 
 
 func play2d(sound_name: String, volume_db := 0.0, pitch := 1.0) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	var stream := sfx(sound_name)
 	var tree := get_tree()
 	if stream == null or tree.current_scene == null:

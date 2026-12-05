@@ -286,12 +286,12 @@ def clear_cutters():
 
 def look(name, base, metal=0.0, rough=0.5, wear=None, wear_metal=1.0, wear_rough=0.3, wear_amount=0.0,
 		 grain="matte", grain_scale=1.0, bump=0.15, dirt=0.6, rough_var=0.12, tone_var=0.12, bake=True,
-		 emit=None, strength=1.0, edge_r=0.0012):
+		 emit=None, strength=1.0, edge_r=0.0012, wear_range=(0.42, 0.62)):
 	"""Registers a look and returns its material (Principled preview colours until the bake)."""
 	LOOKS[name] = {"base": base, "metal": metal, "rough": rough, "wear": wear or base, "wear_metal": wear_metal,
 				   "wear_rough": wear_rough, "wear_amount": wear_amount, "grain": grain, "grain_scale": grain_scale,
 				   "bump": bump, "dirt": dirt, "rough_var": rough_var, "tone_var": tone_var, "bake": bake,
-				   "emit": emit, "strength": strength, "edge_r": edge_r}
+				   "emit": emit, "strength": strength, "edge_r": edge_r, "wear_range": wear_range}
 	return bm.gmat(name, base, metal, rough, emit, strength)
 
 
@@ -383,6 +383,18 @@ def _bake_tree(mat, L, pass_name, image):
 		vor.feature = "F1"
 		nt.links.new(tc.outputs["Object"], vor.inputs["Vector"])
 		height = _math(nt, "POWER", vor.outputs["Distance"], 0.6)
+	elif g == "checkered":
+		mapping = _n(nt, "ShaderNodeMapping", -1260, -300)
+		mapping.inputs["Rotation"].default_value = (math.radians(42), math.radians(18), 0.0)
+		nt.links.new(tc.outputs["Object"], mapping.inputs["Vector"])
+		waves = []
+		for i, axis in enumerate(("Y", "Z")):
+			wave = _n(nt, "ShaderNodeTexWave", -1050, -300 - 160 * i, Scale=150.0 * gs)
+			wave.bands_direction = axis
+			nt.links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
+			waves.append(wave.outputs["Fac"])
+		height = _math(nt, "MINIMUM", *waves)
+		tone = _lerp(nt, 0.18, 0.84, height)
 	elif g == "wood":
 		mp = _n(nt, "ShaderNodeMapping", -1250, -300)
 		mp.inputs["Scale"].default_value = (14.0 * gs, 1.2 * gs, 14.0 * gs)
@@ -440,8 +452,7 @@ def _bake_tree(mat, L, pass_name, image):
 	wv = _math(nt, "ADD", _math(nt, "MULTIPLY", edge, L["wear_amount"]), _math(nt, "MULTIPLY", _math(nt, "SUBTRACT", broad.outputs["Fac"], 0.5), 0.7))
 	wear = _n(nt, "ShaderNodeMapRange", -500, 200)
 	wear.interpolation_type = "SMOOTHSTEP"
-	wear.inputs["From Min"].default_value = 0.42
-	wear.inputs["From Max"].default_value = 0.62
+	wear.inputs["From Min"].default_value, wear.inputs["From Max"].default_value = L["wear_range"]
 	nt.links.new(wv, wear.inputs["Value"])
 	wear = wear.outputs["Result"]
 	if L["wear_amount"] <= 0:
@@ -451,7 +462,8 @@ def _bake_tree(mat, L, pass_name, image):
 		col = _mix(nt, wear, tuple(L["base"]), tuple(L["wear"]))
 		tv = L["tone_var"]
 		col = _mulcol(nt, col, _math(nt, "ADD", _math(nt, "MULTIPLY", tone, 2 * tv), 1.0 - tv))
-		col = _mix(nt, _math(nt, "MULTIPLY", dirt, 0.75), col, (0.012, 0.011, 0.01))
+		soil = (0.012, 0.012, 0.012) if mat.name in bm.TEAM_TINTS or mat.name == "Tint_Suit" else (0.012, 0.011, 0.01)
+		col = _mix(nt, _math(nt, "MULTIPLY", dirt, 0.75), col, soil)
 		aom = _math(nt, "ADD", _math(nt, "MULTIPLY", ao.outputs["AO"], 0.55), 0.45)
 		col = _mulcol(nt, col, aom)
 		em = _n(nt, "ShaderNodeEmission", 1000, 0, Strength=1.0)

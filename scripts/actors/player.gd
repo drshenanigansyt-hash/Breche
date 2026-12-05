@@ -7,6 +7,8 @@ const INTERACT_RANGE := 1.7
 const BONE_TO_GUN := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0))
 ## What each gun throws out of its ejection port, and when (seconds after the shot).
 const EJECTS := {"cal12": ["fx_shell", 0.3], "v762": ["fx_casing", 0.55], "m44": []}
+const RAPPEL_SPEED := 2.45
+const THROW_RELEASE := 0.45
 
 var mode := "body"  # body, drone, cams, dead
 var head: Node3D
@@ -38,6 +40,12 @@ var _interact_kind := ""
 var _interact_target: Variant = null
 var _interact_time := 0.0
 var _vaulting := false
+var _traverse_requested := false
+var _rappel := {}
+var _rope: MeshInstance3D
+var _held_gadget: Node3D
+var _weapon_clearance := 0.0
+var _wall_lower := 0.0
 var _lean_target := 0.0
 var _spectate_yaw := 0.0
 var _sprinting := false
@@ -105,7 +113,9 @@ func _build_viewmodel() -> void:
 	for mi in vm_arms.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).extra_cull_margin = 2.0
 	_vm_skel = vm_arms.find_child("Skeleton3D", true, false) as Skeleton3D
-	for bone in ["weapon", "gun_mag", "gun_action"]:
+	for bone in ["weapon", "gun_mag", "gun_action", "held_l"]:
+		if _vm_skel.find_bone(bone) < 0:
+			continue
 		var att := BoneAttachment3D.new()
 		att.bone_name = bone
 		_vm_skel.add_child(att)
@@ -177,6 +187,26 @@ func _vm_play(clip: String, seconds := 0.0, speed := 1.0) -> void:
 ## A gesture asked for by a gadget (the left hand throwing it).
 func viewmodel_gesture(clip: String) -> void:
 	_vm_play(clip)
+
+
+func prepare_throw(id: String) -> float:
+	var hand := _vm_bones.get("held_l") as Node3D
+	if hand == null:
+		viewmodel_gesture("Throw")
+		return 0.0
+	release_gadget()
+	_held_gadget = Assets.model(id)
+	hand.add_child(_held_gadget)
+	_held_gadget.basis = BONE_TO_GUN
+	Assets.set_render_layer(_held_gadget, Assets.R_VIEWMODEL)
+	viewmodel_gesture("Throw")
+	return THROW_RELEASE
+
+
+func release_gadget() -> void:
+	if is_instance_valid(_held_gadget):
+		_held_gadget.queue_free()
+		_held_gadget = null
 
 
 func _refresh_viewmodel() -> void:
@@ -263,7 +293,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("aim"):
 			_next_spectate(-1)
 	elif mode == "body" and alive:
-		if event.is_action_pressed("crouch"):
+		if event.is_action_pressed("crouch") and _rappel.is_empty():
 			crouching = not crouching
 		if event.is_action_pressed("reload"):
 			if weapon().start_reload():
@@ -284,7 +314,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("gadget_extra"):
 			_use_gadget(op.extra)
 		if event.is_action_pressed("vault"):
-			_try_vault()
+			_traverse_requested = true
+		if event.is_action_pressed("interact") and not _rappel.is_empty():
+			_end_rappel()
 		if event.is_action_pressed("ping"):
 			_ping()
 		if event.is_action_pressed("fire") and not bool(weapon().data.auto):
@@ -292,13 +324,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _switch(i: int) -> void:
-	if i == current:
+	if i == current or is_instance_valid(_held_gadget):
 		return
 	switch_weapon(i)
 	_refresh_viewmodel()
 
 
 func _use_gadget(id: String) -> void:
+	if not _rappel.is_empty() or is_instance_valid(_held_gadget):
+		return
 	if game.phase == "prep" and side == Catalog.Side.ATTACK:
 		return
 	var result: String = Gadgets.use(self, id)
@@ -307,6 +341,8 @@ func _use_gadget(id: String) -> void:
 
 
 func _toggle_view() -> void:
+	if not _rappel.is_empty() or is_instance_valid(_held_gadget):
+		return
 	if not alive:
 		if side == Catalog.Side.DEFENSE:
 			mode = "cams" if mode == "dead" else "dead"
@@ -374,9 +410,20 @@ func _physics_process(delta: float) -> void:
 	if game == null or not game.running:
 		return
 	update_body(delta)
+	if _traverse_requested:
+		_traverse_requested = false
+		if mode == "body" and alive:
+			if not _rappel.is_empty():
+				_enter_rappel_window()
+			elif not _begin_rappel():
+				_try_vault()
+	if not _rappel.is_empty():
+		_step_rappel(Input.get_vector("move_left", "move_right", "move_forward", "move_back"), delta)
+		return
 	apply_gravity(delta)
 	var wish := Vector3.ZERO
 	if mode == "body" and alive and not _vaulting:
+		_weapon_clearance = _close_to_wall()
 		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		wish = (global_transform.basis * Vector3(input.x, 0, input.y))
 		var spd := move_speed()
@@ -387,7 +434,7 @@ func _physics_process(delta: float) -> void:
 			if crouching:
 				crouching = false
 		wish = wish.limit_length(1.0) * spd
-		aiming = Input.is_action_pressed("aim") and busy_action == "" and not sprinting and not weapon().reloading()
+		aiming = Input.is_action_pressed("aim") and busy_action == "" and not sprinting and not weapon().reloading() and _weapon_clearance < 0.45 and not is_instance_valid(_held_gadget)
 		_lean_target = 0.0
 		if Input.is_action_pressed("lean_left") and not sprinting:
 			_lean_target = -1.0
@@ -396,6 +443,8 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_pressed("fire") and bool(weapon().data.auto):
 			_try_fire()
 		_update_interaction(delta)
+		if interact_hint.is_empty() and _can_rappel() and not house.rappel_near(global_position, forward()).is_empty():
+			interact_hint = "%s : Prendre la corde" % Assets.key_label("vault")
 	else:
 		aiming = false
 		_sprinting = false
@@ -444,6 +493,7 @@ func _update_viewmodel(delta: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 9.0)
 	_sprint = move_toward(_sprint, 1.0 if _sprinting else 0.0, delta * 6.0)
 	_lower = move_toward(_lower, 1.0 if (busy_action != "" or mode != "body") else 0.0, delta * 4.0)
+	_wall_lower = move_toward(_wall_lower, _weapon_clearance if mode == "body" else 0.0, delta * 5.0)
 	vm_tree.set("parameters/aim/blend_amount", ads)
 	vm_tree.set("parameters/run/blend_amount", _sprint)
 	# Reloads are started from several places (key, empty magazine): played when they begin.
@@ -457,7 +507,10 @@ func _update_viewmodel(delta: float) -> void:
 	var still := 1.0 - ads * 0.6
 	var pos := bob + Vector3(-_sway.x * 0.4 * still, _sway.y * 0.4 * still, _kick * 0.04)
 	pos += Vector3(0, -0.3, 0.05) * smoothstep(0.0, 1.0, _lower)
-	var rot := Basis(Vector3.RIGHT, _kick * 0.08 * still) * Basis(Vector3.FORWARD, _sway.x * 0.6 * still)
+	pos += Vector3(0, -0.12, 0.12) * _wall_lower
+	var rot := Basis(Vector3.RIGHT, _kick * 0.08 * still - _wall_lower * 0.35) * Basis(Vector3.FORWARD, _sway.x * 0.6 * still)
+	if not _rappel.is_empty():
+		rot *= Basis(Vector3.FORWARD, sin(_bob * 0.8) * 0.018 * still)
 	vm_root.global_transform = cam.global_transform * Transform3D(rot, pos)
 
 
@@ -469,8 +522,18 @@ func _lean_blocked() -> bool:
 	return not space.intersect_ray(q).is_empty()
 
 
+func _close_to_wall() -> float:
+	var origin := cam.global_position
+	var reach := 0.68 if current == 0 else 0.44
+	var ray := PhysicsRayQueryParameters3D.create(origin, origin + aim_direction() * reach, Assets.L_WORLD | Assets.L_BARRICADE, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return 0.0
+	return 1.0 - smoothstep(0.16, reach, origin.distance_to(hit.position))
+
+
 func _try_fire() -> void:
-	if not alive or busy_action != "" or mode != "body":
+	if not alive or busy_action != "" or mode != "body" or is_instance_valid(_held_gadget) or _weapon_clearance > 0.92:
 		return
 	var w := weapon()
 	if w.ammo <= 0 and w.reload_left <= 0.0:
@@ -487,7 +550,7 @@ func _try_fire() -> void:
 		spread *= 0.8
 	var origin := cam.global_position
 	var ends := fire(origin, aim_direction(), spread)
-	Effects.muzzle_flash(vm_gun, vm_gun.get_meta("muzzle"), Assets.R_VIEWMODEL)
+	Effects.muzzle_flash(vm_gun, vm_gun.get_meta("muzzle"), Assets.R_VIEWMODEL, Effects.flash_kind(w.id))
 	if _vm_lib.has_animation(_vm_anim("Fire")):
 		_vm_play("Fire", 0.0, maxf(1.0, _vm_lib.get_animation(_vm_anim("Fire")).length / (60.0 / float(w.data.rpm))))
 	_eject(w.id)
@@ -547,6 +610,105 @@ func _try_vault() -> void:
 	tw.tween_callback(func(): _vaulting = false)
 	Assets.play3d("vault", global_position, -4.0, 15.0)
 	game.make_noise(global_position, 12.0, self)
+
+
+func _can_rappel() -> bool:
+	return side == Catalog.Side.ATTACK and game.phase == "action" and is_on_floor() and busy_action.is_empty() and not _vaulting
+
+
+func _begin_rappel() -> bool:
+	if not _can_rappel():
+		return false
+	var route := house.rappel_near(global_position, forward())
+	if route.is_empty():
+		return false
+	var foot: Vector3 = route.foot
+	if test_move(global_transform, foot - global_position):
+		return false
+	_rappel = route
+	global_position = foot
+	var outward: Vector3 = route.outward
+	look_at(global_position - outward)
+	crouching = true
+	lean = 0.0
+	_lean_target = 0.0
+	_sprinting = false
+	velocity = Vector3.ZERO
+	if not is_instance_valid(_rope):
+		_rope = MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.009
+		mesh.bottom_radius = 0.009
+		mesh.height = 1.0
+		mesh.radial_segments = 8
+		_rope.mesh = mesh
+		_rope.material_override = Assets.flat(Color(0.115, 0.13, 0.11), 0.91)
+		_rope.top_level = true
+		add_child(_rope)
+	_rope.visible = true
+	_update_rope()
+	game.make_noise(global_position, 7.0, self)
+	return true
+
+
+func _step_rappel(input: Vector2, delta: float) -> void:
+	var foot: Vector3 = _rappel.foot
+	var tangent: Vector3 = _rappel.tangent
+	var span: float = _rappel.width
+	var side_offset := clampf((global_position - foot).dot(tangent) + input.x * delta * 1.35, -span, span)
+	var y := clampf(global_position.y - input.y * delta * RAPPEL_SPEED, foot.y, float(_rappel.entry_y))
+	var target := Vector3(foot.x, y, foot.z) + tangent * side_offset
+	var before := global_position
+	move_and_collide(target - before)
+	velocity = (global_position - before) / maxf(delta, 0.0001)
+	if input.y > 0.15 and y <= foot.y + 0.001:
+		_end_rappel()
+		return
+	_weapon_clearance = _close_to_wall()
+	aiming = Input.is_action_pressed("aim") and not weapon().reloading() and _weapon_clearance < 0.65
+	if Input.is_action_pressed("fire") and bool(weapon().data.auto):
+		_try_fire()
+	var near := absf(global_position.y - float(_rappel.entry_y)) < 0.16
+	interact_hint = "%s : Entrer par la fenêtre   %s : Lâcher la corde" % [Assets.key_label("vault"), Assets.key_label("interact")] if near else "%s / %s : Monter / descendre   %s : Lâcher" % [Assets.key_label("move_forward"), Assets.key_label("move_back"), Assets.key_label("interact")]
+	_update_rope()
+
+
+func _update_rope() -> void:
+	var tangent: Vector3 = _rappel.tangent
+	var a: Vector3 = (_rappel.anchor as Vector3) + tangent * 0.31
+	var b := global_position + Vector3.UP * 0.78 + tangent * 0.29
+	var line := a - b
+	var axis := line.normalized()
+	var x := Vector3.FORWARD.cross(axis).normalized()
+	var basis := Basis(x, axis, x.cross(axis)).scaled_local(Vector3(1.0, line.length(), 1.0))
+	_rope.global_transform = Transform3D(basis, (a + b) * 0.5)
+
+
+func _enter_rappel_window() -> bool:
+	if _rappel.is_empty() or absf(global_position.y - float(_rappel.entry_y)) >= 0.16:
+		return false
+	var old_height := _capsule.height
+	_capsule.height = 0.97
+	_col.position.y = _capsule.height * 0.5
+	var motion: Vector3 = -_rappel.outward * 1.23
+	if test_move(global_transform, motion, null, 0.005):
+		_capsule.height = old_height
+		_col.position.y = old_height * 0.5
+		say("L’ouverture est obstruée.")
+		return false
+	move_and_collide(motion, false, 0.005)
+	_end_rappel()
+	Assets.play3d("vault", global_position, -4.0, 15.0)
+	game.make_noise(global_position, 12.0, self)
+	return true
+
+
+func _end_rappel() -> void:
+	_rappel = {}
+	if is_instance_valid(_rope):
+		_rope.visible = false
+	velocity = Vector3.ZERO
+	interact_hint = ""
 
 
 func _ping() -> void:
@@ -660,6 +822,8 @@ func on_damaged(_amount: float, attacker: Combatant) -> void:
 
 
 func die(killer: Combatant, headshot := false) -> void:
+	_end_rappel()
+	release_gadget()
 	super.die(killer, headshot)
 	mode = "dead"
 	_apply_view()

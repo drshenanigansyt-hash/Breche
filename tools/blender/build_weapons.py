@@ -3,6 +3,7 @@
 Run from the project root (no Blender window, the bake uses the GPU when Cycles finds one):
 	"C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe" --background --factory-startup
 		--python tools/blender/build_weapons.py [-- id id ...] [--no-preview] [--no-bake]
+--update-scene rebuilds the selected collections within the saved weapons scene.
 
 Gun frame (the same as the operator's weapon bone): origin in the centre of the right fist closed on the
 pistol grip, +Y along the barrel, +Z up, +X to the right. Exported, the barrel points along Godot's -Z.
@@ -35,29 +36,31 @@ def materials():
 	"""The looks guns are made of (gunkit.look: colour, metal, roughness, edge wear, grain)."""
 	L = gk.look
 	W.update({
-		"black": L("W_Black", (0.026, 0.027, 0.029), 0.35, 0.46, (0.36, 0.36, 0.37), 1.0, 0.3, 0.8, "cast", bump=0.06),
-		"black2": L("W_Black2", (0.045, 0.046, 0.048), 0.25, 0.56, (0.3, 0.3, 0.31), 0.9, 0.35, 0.6, "cast", bump=0.06),
-		"anod": L("W_Anod", (0.02, 0.021, 0.024), 0.55, 0.34, (0.5, 0.5, 0.52), 1.0, 0.25, 0.7, "matte", bump=0.03),
-		"polymer": L("W_Polymer", (0.034, 0.035, 0.037), 0.0, 0.62, (0.08, 0.08, 0.082), 0.0, 0.42, 0.55, "matte", 0.6, 0.25),
-		"polystip": L("W_PolyStip", (0.034, 0.035, 0.037), 0.0, 0.7, (0.07, 0.07, 0.072), 0.0, 0.5, 0.4, "stipple", bump=0.55),
+		"black": L("W_Black", (0.024, 0.027, 0.031), 0.62, 0.41, (0.27, 0.29, 0.31), 0.94, 0.29, 0.75, "cast", bump=0.11, tone_var=0.21, wear_range=(0.16, 0.58), edge_r=0.002),
+		"black2": L("W_Black2", (0.048, 0.053, 0.057), 0.45, 0.47, (0.26, 0.28, 0.29), 0.86, 0.34, 0.63, "cast", bump=0.11, wear_range=(0.22, 0.62)),
+		"anod": L("W_Anod", (0.027, 0.032, 0.040), 0.87, 0.27, (0.36, 0.37, 0.39), 1.0, 0.25, 0.68, "brushed", bump=0.085, wear_range=(0.20, 0.58), edge_r=0.0018),
+		"polymer": L("W_Polymer", (0.037, 0.040, 0.043), 0.0, 0.78, (0.076, 0.079, 0.081), 0.0, 0.62, 0.49, "cast", 0.7, 0.18, tone_var=0.17),
+		"polystip": L("W_PolyStip", (0.025, 0.027, 0.028), 0.0, 0.76, (0.073, 0.075, 0.077), 0.0, 0.61, 0.37, "checkered", grain_scale=0.77, bump=0.64, tone_var=0.45, rough_var=0.17),
 		"rubber": L("W_Rubber", (0.022, 0.022, 0.023), 0.0, 0.86, None, 0.0, 0.8, 0.0, "stipple", 0.7, 0.3, rough_var=0.05),
-		"steel": L("W_Steel", (0.34, 0.34, 0.35), 1.0, 0.33, (0.6, 0.6, 0.62), 1.0, 0.2, 0.3, "brushed", bump=0.04),
+		"steel": L("W_Steel", (0.28, 0.285, 0.30), 0.98, 0.39, (0.55, 0.57, 0.60), 1.0, 0.24, 0.52, "brushed", bump=0.08, tone_var=0.22, wear_range=(0.19, 0.57)),
 		"steeldark": L("W_SteelDark", (0.06, 0.061, 0.064), 0.75, 0.4, (0.45, 0.45, 0.46), 1.0, 0.24, 0.65, "brushed", bump=0.03),
 		"bright": L("W_Bright", (0.6, 0.6, 0.61), 1.0, 0.2, None, 1.0, 0.2, 0.0, "brushed", bump=0.02),
-		"stainless": L("W_Stainless", (0.36, 0.36, 0.37), 1.0, 0.36, (0.62, 0.62, 0.63), 1.0, 0.18, 0.5, "brushed", bump=0.03),
+		"stainless": L("W_Stainless", (0.137, 0.151, 0.169), 0.93, 0.46, (0.44, 0.46, 0.49), 0.99, 0.28, 0.70, "brushed", bump=0.095, rough_var=0.25, tone_var=0.21, dirt=0.56, wear_range=(0.16, 0.55), edge_r=0.0023),
 		"brass": L("W_Brass", (0.7, 0.48, 0.2), 1.0, 0.3, (0.85, 0.65, 0.35), 1.0, 0.15, 0.4, "matte", bump=0.02),
 		"lead": L("W_Lead", (0.3, 0.3, 0.31), 0.6, 0.55, None, 0.6, 0.5, 0.0, "cast", bump=0.05),
 		"olive": L("W_Olive", (0.043, 0.059, 0.026), 0.0, 0.65, (0.09, 0.106, 0.051), 0.0, 0.53, 0.48, "cast", bump=0.13),
-		"olivestip": L("W_OliveStip", (0.033, 0.045, 0.021), 0.0, 0.76, (0.066, 0.081, 0.046), 0.0, 0.56, 0.33, "stipple", bump=0.40),
-		"gunmetal": L("W_Gunmetal", (0.071, 0.085, 0.097), 0.78, 0.32, (0.25, 0.30, 0.35), 0.93, 0.27, 0.59, "brushed", bump=0.065, tone_var=0.17),
-		"graphite": L("W_Graphite", (0.047, 0.051, 0.049), 0.0, 0.64, (0.087, 0.093, 0.089), 0.0, 0.52, 0.45, "cast", bump=0.14),
-		"rubber_fine": L("W_RubberFine", (0.025, 0.023, 0.022), 0.0, 0.78, grain="stipple", grain_scale=0.74, bump=0.17, dirt=0.27, rough_var=0.07),
-		"tan": L("W_Tan", (0.34, 0.26, 0.165), 0.0, 0.62, (0.5, 0.42, 0.3), 0.0, 0.45, 0.55, "matte", 0.6, 0.25),
-		"tanstip": L("W_TanStip", (0.34, 0.26, 0.165), 0.0, 0.7, (0.46, 0.38, 0.27), 0.0, 0.52, 0.4, "stipple", bump=0.55),
+		"olivestip": L("W_OliveStip", (0.029, 0.042, 0.017), 0.0, 0.82, (0.076, 0.090, 0.043), 0.0, 0.57, 0.41, "checkered", grain_scale=0.8, bump=0.67, tone_var=0.43),
+		"gunmetal": L("W_Gunmetal", (0.068, 0.081, 0.095), 0.86, 0.29, (0.29, 0.32, 0.36), 0.95, 0.26, 0.66, "brushed", bump=0.09, tone_var=0.24, rough_var=0.18, wear_range=(0.17, 0.58), edge_r=0.0018),
+		"graphite": L("W_Graphite", (0.045, 0.049, 0.047), 0.0, 0.73, (0.079, 0.083, 0.079), 0.0, 0.58, 0.45, "cast", bump=0.15, tone_var=0.17),
+		"rubber_fine": L("W_RubberFine", (0.026, 0.024, 0.023), 0.0, 0.85, grain="checkered", grain_scale=0.79, bump=0.62, dirt=0.27, rough_var=0.14, tone_var=0.38),
+		"tan": L("W_Tan", (0.29, 0.214, 0.128), 0.0, 0.67, (0.49, 0.38, 0.26), 0.0, 0.50, 0.62, "cast", 0.6, 0.19, tone_var=0.18, wear_range=(0.24, 0.65)),
+		"tanstip": L("W_TanStip", (0.208, 0.142, 0.071), 0.0, 0.77, (0.43, 0.32, 0.2), 0.0, 0.58, 0.35, "checkered", grain_scale=0.72, bump=0.62, tone_var=0.48),
 		"wood": L("W_Wood", (0.13, 0.058, 0.026), 0.0, 0.4, (0.22, 0.11, 0.05), 0.0, 0.32, 0.45, "wood", bump=0.06, tone_var=0.18),
+		"woodcheck": L("W_WoodCheckering", (0.085, 0.035, 0.014), 0.0, 0.60, (0.19, 0.077, 0.027), 0.0, 0.43, 0.32, "checkered", grain_scale=0.66, bump=0.6, tone_var=0.43),
 		"blued": L("W_Blued", (0.03, 0.034, 0.045), 0.9, 0.26, (0.5, 0.5, 0.52), 1.0, 0.2, 0.75, "brushed", bump=0.03),
 		"hull": L("W_ShellHull", (0.42, 0.035, 0.022), 0.0, 0.45, (0.55, 0.12, 0.08), 0.0, 0.4, 0.3, "matte", bump=0.08),
-		"mark": L("W_Marking", (0.6, 0.58, 0.53), 0.0, 0.6, None, 0.0, 0.6, 0.0, "matte", dirt=0.2),
+		"mark": L("W_Marking", (0.43, 0.42, 0.39), 0.0, 0.63, None, 0.0, 0.6, 0.0, "matte", dirt=0.2),
+		"etched": L("W_Etched", (0.26, 0.265, 0.27), 0.62, 0.68, grain="brushed", bump=0.08, dirt=0.32, tone_var=0.18),
 		"white": L("W_SightDot", (0.85, 0.85, 0.8), 0.0, 0.5, None, 0.0, 0.5, 0.0, "matte", dirt=0.0),
 		"lens": L("W_Lens", (0.02, 0.05, 0.08), 0.6, 0.05, bake=False),
 		"dot": L("W_Reticle", (0.2, 0.0, 0.0), 0.0, 0.3, emit=(1.0, 0.05, 0.03), strength=12.0, bake=False),
@@ -115,12 +118,28 @@ def blade(m, pts):
 	return m.sweep(bezier(pts, 5), rrect(0.0032, 0.0065, 0.0014, 2), up=(1, 0, 0))
 
 
-def marking(c, parent, text, size, y, z, x, right=False):
+def marking(c, parent, text, size, y, z, x, right=False, target=None):
+	side = 1 if right else -1
+	face = x - side * 0.00046 if target else x + side * 0.0003
 	if right:
-		mat = Matrix(((0, 0, 1, x + 0.0003), (1, 0, 0, y), (0, 1, 0, z), (0, 0, 0, 1)))
+		mat = Matrix(((0, 0, 1, face), (1, 0, 0, y), (0, 1, 0, z), (0, 0, 0, 1)))
 	else:
-		mat = Matrix(((0, 0, -1, x - 0.0003), (-1, 0, 0, y), (0, 1, 0, z), (0, 0, 0, 1)))
-	return text_mesh(text, size, W["mark"], c, parent, mat)
+		mat = Matrix(((0, 0, -1, face), (-1, 0, 0, y), (0, 1, 0, z), (0, 0, 0, 1)))
+	label = text_mesh(text, size, W["etched" if target else "mark"], c, parent, mat, resolution=3)
+	if target:
+		glyph = K()
+		glyph.bm.from_mesh(label.data)
+		for v in glyph.bm.verts:
+			u, h, depth = v.co
+			v.co = mat @ Vector((u, h, depth * 4.5 + 0.00035))
+		cut(target, glyph)
+	return label
+
+
+def side_insert(c, parent, name, key, x, y, z, length, height, thickness=0.0018):
+	"""A shallow exterior trim panel with a bevel visible at game distance."""
+	return P(K().slab(rrect(length, height, min(height * 0.29, 0.003), 2, cx=y, cy=z), thickness, x=x),
+			 name, key, c, parent, 0.00052, 1)
 
 
 def empty(c, root, name, loc=(0, 0, 0)):
@@ -269,6 +288,9 @@ def fa9(c, root):
 		for y in (0.205, 0.255, 0.305, 0.355, 0.398):
 			cm.slab(rrect(0.03, 0.0075, 0.0037, 3), 0.012, x=0.027, m=T((0, y, zb), (0, a, 0)))
 	cut(hg, cm)
+	for s in (-1, 1):
+		side_insert(c, root, "HandguardGripStrip", "rubber_fine", s * 0.0246, 0.286, zb - 0.019, 0.133, 0.007, 0.0030)
+		fasteners(c, root, [(s * 0.0155, y, 0.079, 0.00265) for y in (-0.079, 0.145)], "ReceiverScrews")
 	P(K().picatinny(0.172, 0.425, zb + 0.0262), "HandguardRail", "black", c, root, 0.0004, 1)
 	P(K().ylathe([(0.16, 0.026), (0.162, 0.0305), (0.17, 0.0305), (0.172, 0.027)], z=zb, segs=24), "BarrelNut", "black", c, root, 0.0006, 1)
 	P(K().ylathe([(0.428, 0.026), (0.43, 0.0272), (0.434, 0.0272), (0.436, 0.012)], z=zb, segs=24), "EndCap", "black", c, root, 0.0006, 1)
@@ -316,7 +338,7 @@ def fa9(c, root):
 		v.rotate(Matrix.Rotation(a * math.tau / 8, 3, "Y"))
 		dot.box((0.0016, 0.0004, 0.0007), (v.x, 0.0595, 0.139 + v.z), (0, a * 45.0, 0))
 	P(dot, "Reticle", "dot", c, root)
-	marking(c, root, "FA-9", 0.011, 0.1, 0.03, -0.015)
+	marking(c, root, "FA-9", 0.0145, 0.1, 0.031, -0.015, target=lo)
 	marking(c, root, "BRECHE ARMS  5.56", 0.0042, 0.04, 0.066, -0.0155)
 	mag = empty(c, root, "Mag_fa9")
 	curved_mag(c, mag, "polymer", 0.063, 0.127, 0.035, 0.18, 0.04)
@@ -355,9 +377,10 @@ def k21(c, root):
 	P(K().slab(fillet([(-0.075, 0.114), (0.19, 0.114), (0.212, 0.108), (0.2, 0.121), (-0.06, 0.124), (-0.075, 0.121)], 0.003, 2), 0.036),
 	  "TopCover", "black2", c, root, 0.0015, 2)
 	for s in (-1, 1):
-		P(K().slab(fillet([(-0.347, 0.075), (-0.185, 0.075), (-0.201, 0.044), (-0.323, 0.034), (-0.347, 0.042)], 0.008, 3), 0.004, x=s * 0.0211),
-		  "StockInset", "graphite", c, root, 0.0008, 1)
+		panel = P(K().slab(fillet([(-0.347, 0.075), (-0.185, 0.075), (-0.201, 0.044), (-0.323, 0.034), (-0.347, 0.042)], 0.008, 3), 0.004, x=s * 0.0211),
+				  "StockInset", "anod", c, root, 0.0008, 1)
 		fasteners(c, root, [(s * 0.0232, -0.326, 0.064, 0.004), (s * 0.0237, -0.205, 0.06, 0.0035)], "ShellFasteners")
+		marking(c, root, "K-21", 0.014, -0.265, 0.056, s * 0.0231, right=s > 0, target=panel)
 	P(K().slab(fillet([(-0.1, 0.026), (0.088, 0.026), (0.095, 0.048), (-0.092, 0.048)], [0.004, 0.006, 0.003, 0.003], 2), 0.0545),
 	  "TriggerHousing", "polymer", c, root, 0.002, 2)
 	P(K().ylathe([(-0.16, 0.016), (-0.095, 0.016)], x=0.008, z=0.087, segs=20), "Bolt", "steeldark", c, root)
@@ -369,7 +392,7 @@ def k21(c, root):
 	for i in range(13):
 		cm.box((0.06, 0.004, 0.003), (0, -0.419, -0.035 + 0.012 * i))
 	cut(pd, cm)
-	fe = P(K().slab(rrect(0.112, 0.032, 0.008, 3, cx=0.155, cy=0.074), 0.0535), "ForeGrip", "rubber", c, root, 0.0015, 2)
+	fe = P(K().slab(rrect(0.112, 0.032, 0.008, 3, cx=0.155, cy=0.074), 0.0535), "ForeGrip", "rubber_fine", c, root, 0.0015, 2)
 	cm = K()
 	for z in (0.066, 0.074, 0.082):
 		cm.box((0.06, 0.1, 0.0022), (0, 0.155, z))
@@ -396,8 +419,6 @@ def k21(c, root):
 	P(K().lathe([(0.0, 0.0072), (0.008, 0.0072), (0.009, 0.0062)], (0.019, 0.03, 0.143), (0, 0, -90), segs=16), "Windage", "anod", c, root, 0.0005, 1)
 	P(K().cyl(0.0126, 0.0012, (0, 0.12, 0.143), (90, 0, 0), segs=32), "OpticGlass", "lens", c, root)
 	P(K().sphere(0.0011, (0, 0.1185, 0.143), 8).box((0.0006, 0.0005, 0.006), (0, 0.1185, 0.1375)), "Reticle", "dot", c, root)
-	marking(c, root, "K-21", 0.012, -0.265, 0.056, -0.0235)
-	marking(c, root, "K-21", 0.012, -0.265, 0.056, 0.0235, right=True)
 	mag = empty(c, root, "Mag_k21")
 	curved_mag(c, mag, "polymer", -0.168, -0.102, 0.03, 0.17, 0.02)
 	empty(c, root, "Muzzle_k21", (0, 0.378, zb))
@@ -426,6 +447,9 @@ def pm45(c, root):
 	for y in (0.183, 0.208, 0.233, 0.258):
 		cm.slab(rrect(0.013, 0.024, 0.006, 3, cx=y, cy=0.063), 0.05)
 	cut(fr, cm)
+	for s in (-1, 1):
+		side_insert(c, root, "ForegripTractionStrip", "rubber_fine", s * 0.0168, 0.223, 0.045, 0.080, 0.0063)
+		side_insert(c, root, "ReceiverSeam", "black2", s * 0.0159, 0.052, 0.0535, 0.145, 0.0026, 0.0013)
 	fasteners(c, root, [(s * 0.017, y, z, 0.0029) for s in (-1, 1) for y, z in ((0.153, 0.055), (0.268, 0.054), (-0.057, 0.043))])
 	P(grip_loft(K(), (-0.009, 0.04), 15, 0.12, 0.029, 0.046), "Grip", "polystip", c, root, 0.0, 1)
 	P(loop(K(), [(0, 0.048, 0.037), (0, 0.047, 0.012), (0, 0.04, 0.003), (0, 0.012, 0.002), (0, 0.004, 0.01)]), "Guard", "polymer", c, root)
@@ -457,7 +481,7 @@ def pm45(c, root):
 	P(K().box((0.012, 0.016, 0.008), (0, 0.005, 0.112)), "Emitter", "anod", c, root, 0.0015, 2)
 	P(K().box((0.024, 0.0012, 0.022), (0, 0.042, 0.119)), "OpticGlass", "lens", c, root)
 	P(K().sphere(0.001, (0, 0.0414, 0.118), 8), "Reticle", "dot", c, root)
-	marking(c, root, "PM-45", 0.009, 0.02, 0.07, -0.016)
+	marking(c, root, "PM-45", 0.013, 0.028, 0.07, -0.016, target=rec)
 	mag = empty(c, root, "Mag_pm45")
 	mb = P(K().slab(fillet([(0.058, 0.0375), (0.092, 0.0375), (0.092, -0.174), (0.058, -0.174)], [0.001, 0.001, 0.003, 0.003], 2), 0.021),
 		   "Mag", "black2", c, mag, 0.0015, 2)
@@ -545,14 +569,16 @@ def cal12(c, root):
 		brass.lathe([(0.048, 0.0098), (0.0495, 0.0098), (0.05, 0.0094), (0.061, 0.0094)], (-0.034, y, 0.0), (90, 0, 0), segs=16)
 	P(hulls, "SaddleShells", "hull", c, root)
 	P(brass, "SaddleBrass", "brass", c, root)
-	marking(c, root, "CALIBRE 12", 0.006, -0.03, 0.068, 0.0193, right=True)
+	plate = side_insert(c, root, "ReceiverNameplate", "anod", 0.0186, -0.025, 0.068, 0.064, 0.016, 0.0026)
+	marking(c, root, "CALIBRE 12", 0.0083, -0.025, 0.068, 0.0199, right=True, target=plate)
+	fasteners(c, root, [(0.0199, y, 0.068, 0.0021) for y in (-0.052, 0.002)], "NameplateScrews")
 	act = empty(c, root, "Action_cal12")
-	prof = [(0.208, 0.016), (0.212, 0.021)]
+	prof = [(0.208, 0.016), (0.212, 0.021), (0.222, 0.021)]
 	for i in range(8):
 		y0 = 0.222 + i * 0.0158
-		prof += [(y0, 0.021), (y0 + 0.008, 0.021), (y0 + 0.0095, 0.0187), (y0 + 0.0143, 0.0187), (y0 + 0.0158, 0.021)]
+		prof += [(y0 + 0.008, 0.021), (y0 + 0.0095, 0.0187), (y0 + 0.0143, 0.0187), (y0 + 0.0158, 0.021)]
 	prof += [(0.352, 0.021), (0.356, 0.016)]
-	P(K().ylathe(prof, z=0.056, segs=28), "Pump", "graphite", c, act)
+	P(K().ylathe(prof, z=0.056, segs=28), "Pump", "rubber_fine", c, act)
 	bars = K()
 	for sx in (1, -1):
 		bars.sweep([(sx * 0.011, 0.13, 0.05), (sx * 0.011, 0.215, 0.05)], gk.oval(0.0036, 0.0036, 8))
@@ -578,7 +604,11 @@ def v762(c, root):
 	cm.box((0.026, 0.07, 0.03), (0, 0.088, 0.026))
 	cut(st, cm)
 	gtop = (-0.012, 0.036)
-	P(grip_loft(K(), gtop, 20, 0.112, 0.034, 0.05, swell=0.05), "Grip", "wood", c, root, 0.0, 1)
+	P(grip_loft(K(), gtop, 20, 0.112, 0.034, 0.05, swell=0.05), "Grip", "woodcheck", c, root, 0.0, 1)
+	for s in (-1, 1):
+		panel = fillet([(0.157, 0.05), (0.275, 0.049), (0.323, 0.059), (0.307, 0.066),
+						(0.183, 0.065), (0.144, 0.058)], 0.003, 2)
+		P(K().slab(panel, 0.006, x=s * 0.0206), "ForestockCheckering", "woodcheck", c, root, 0.0006, 1)
 	ge = grip_end(gtop, 20, 0.112)
 	P(K().cyl(0.017, 0.004, (0, ge.y - 0.001, ge.z - 0.001), (20, 0, 0), segs=24), "GripCap", "black", c, root, 0.001, 1)
 	rp = [(-0.342, 0.1), (-0.205, 0.096), (-0.2, 0.104), (-0.212, 0.112), (-0.33, 0.115), (-0.345, 0.11)]
@@ -633,7 +663,9 @@ def v762(c, root):
 		rings.lathe([(0.0, 0.0045), (0.006, 0.0045)], (-0.011, y, 0.11), (0, 0, 90), segs=6)
 	P(rings, "Rings", "black", c, root, 0.0006, 1)
 	P(K().cyl(0.0145, 0.0012, (0, -0.1275, 0.138), (90, 0, 0), segs=32).cyl(0.019, 0.0012, (0, 0.206, 0.138), (90, 0, 0), segs=32), "Lenses", "lens", c, root)
-	marking(c, root, "VERROU 7.62", 0.0055, 0.115, 0.078, 0.0184, right=True)
+	plate = side_insert(c, root, "ReceiverNameplate", "blued", 0.01705, 0.109, 0.081, 0.072, 0.013, 0.0030)
+	marking(c, root, "V762", 0.0105, 0.109, 0.081, 0.01855, right=True, target=plate)
+	fasteners(c, root, [(0.01855, y, 0.081, 0.0023) for y in (0.081, 0.137)], "NameplateScrews")
 	act = empty(c, root, "Action_v762")
 	P(K().ylathe([(-0.112, 0.011), (0.06, 0.011)], z=zb, segs=20), "Bolt", "bright", c, act)
 	P(K().ylathe([(-0.142, 0.006), (-0.139, 0.0135), (-0.114, 0.0135), (-0.11, 0.012)], z=zb, segs=24), "Shroud", "black", c, act, 0.0006, 1)
@@ -684,8 +716,8 @@ def p9(c, root):
 	  "SightDots", "tritium", c, act)
 	P(K().slab(fillet([(0.04, 0.074), (0.058, 0.074), (0.058, 0.078), (0.04, 0.078)], 0.001, 1), 0.0015, x=0.0124), "Extractor", "black2", c, act, 0.0004, 1)
 	P(K().slab(fillet([(-0.0335, 0.06), (-0.031, 0.06), (-0.031, 0.08), (-0.0335, 0.08)], 0.001, 1), 0.012), "StrikerPlate", "polymer", c, act, 0.0004, 1)
-	marking(c, act, "P-9", 0.0085, 0.098, 0.069, -0.013)
-	marking(c, act, "P-9", 0.0085, 0.092, 0.069, 0.013, right=True)
+	marking(c, act, "P-9", 0.0115, 0.095, 0.069, -0.013, target=so)
+	marking(c, act, "P-9", 0.0115, 0.095, 0.069, 0.013, right=True, target=so)
 	fp = [(-0.03, 0.056), (0.168, 0.056), (0.168, 0.043), (0.16, 0.038), (0.066, 0.038), (0.004, 0.036), (-0.025, 0.04), (-0.044, 0.047), (-0.048, 0.053), (-0.04, 0.056)]
 	fr = P(K().slab(fillet(fp, [0.001, 0.002, 0.003, 0.003, 0.003, 0.004, 0.006, 0.004, 0.003, 0.002], 3), 0.023), "Frame", "graphite", c, root, 0.0015, 2)
 	cm = K()
@@ -694,6 +726,8 @@ def p9(c, root):
 	for s in (-1, 1):
 		cm.slab(fillet([(0.088, 0.047), (0.151, 0.047), (0.158, 0.051), (0.082, 0.051)], 0.0015, 2), 0.004, x=s * 0.0126)
 	cut(fr, cm)
+	for s in (-1, 1):
+		side_insert(c, root, "ThumbIndex", "polystip", s * 0.0111, 0.108, 0.045, 0.034, 0.0045, 0.0024)
 	fasteners(c, root, [(s * 0.0114, y, 0.049, r) for s in (-1, 1) for y, r in ((-0.017, 0.0023), (0.074, 0.00165))])
 	P(grip_loft(K(), (-0.006, 0.045), 13, 0.127, 0.031, 0.05, swell=0.04, flare=0.05), "Grip", "polystip", c, root, 0.0, 1)
 	P(loop(K(), [(0, 0.064, 0.04), (0, 0.067, 0.008), (0, 0.063, 0.002), (0, 0.012, 0.002), (0, 0.003, 0.014)], 0.0055, 0.009), "Guard", "polymer", c, root)
@@ -744,7 +778,11 @@ def m44(c, root):
 	cut(rib, cm)
 	P(K().slab(fillet([(0.222, 0.0975), (0.243, 0.0975), (0.243, 0.1045), (0.236, 0.1045)], 0.001, 1), 0.004), "FrontSight", "stainless", c, root, 0.0004, 1)
 	P(K().box((0.0042, 0.005, 0.0025), (0, 0.239, 0.1032)), "SightInsert", "fiber", c, root)
-	marking(c, root, ".44", 0.011, 0.16, 0.062, 0.0102, right=True)
+	marking(c, root, "M44", 0.014, 0.16, 0.063, 0.01, right=True, target=lug)
+	cut(fr, K().slab(fillet([(-0.041, 0.039), (-0.009, 0.035), (0.068, 0.036), (0.071, 0.038),
+							(-0.010, 0.037), (-0.041, 0.041)], 0.0004, 2), 0.0023, x=0.0142))
+	fasteners(c, root, [(0.0135, -0.034, 0.053, 0.0028), (0.0135, -0.026, 0.083, 0.0025),
+						(0.0135, 0.070, 0.082, 0.0029)], "SideplateScrews")
 	P(loop(K(), [(0, 0.045, 0.03), (0, 0.047, 0.012), (0, 0.035, -0.003), (0, 0.0, -0.005), (0, -0.016, 0.008), (0, -0.018, 0.026)], 0.005, 0.009), "Guard", "stainless", c, root)
 	P(blade(K(), [(0, 0.018, 0.03), (0, 0.022, 0.016), (0, 0.018, 0.004)]), "Trigger", "bright", c, root)
 	P(grip_loft(K(), (-0.022, 0.035), 23, 0.122, 0.035, 0.048, steps=23, n=32, swell=0.08, flare=0.025, rounded_end=True),
@@ -832,12 +870,19 @@ def export(c):
 	vl = bpy.context.view_layer
 	vl.active_layer_collection = vl.layer_collection.children[c.name]
 	path = os.path.join(OUT, c.name + ".glb")
-	triangulation = gk.export_tangents(c.all_objects)
+	cleanup = []
+	for obj in c.all_objects:
+		if obj.type == "MESH" and obj.data.uv_layers:
+			weld = obj.modifiers.new("Export coincident edges", "WELD")
+			weld.mode = "CONNECTED"
+			weld.merge_threshold = 0.0000001
+			cleanup.append((obj, weld))
+	cleanup.extend(gk.export_tangents(c.all_objects))
 	try:
 		bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_active_collection=True, export_apply=True, export_yup=True,
 								  export_cameras=False, export_lights=False, export_tangents=True, export_image_format="AUTO")
 	finally:
-		for obj, modifier in triangulation:
+		for obj, modifier in reversed(cleanup):
 			obj.modifiers.remove(modifier)
 	return path
 
@@ -924,8 +969,24 @@ def main():
 	want = [a for a in argv if not a.startswith("--")]
 	os.makedirs(OUT, exist_ok=True)
 	os.makedirs(BUILD, exist_ok=True)
-	for o in list(bpy.data.objects):
-		bpy.data.objects.remove(o, do_unlink=True)
+	blend_path = os.path.join(BUILD, "weapons.blend")
+	if "--reexport" in argv:
+		bpy.ops.wm.open_mainfile(filepath=blend_path)
+		for name in [*("w_" + wid for wid in WEAPONS), *(name for name, _ in EXTRAS)]:
+			if not want or name in want or name[2:] in want:
+				print("REEXPORTED", export(bpy.data.collections[name]), flush=True)
+		return
+	if "--update-scene" in argv and want:
+		bpy.ops.wm.open_mainfile(filepath=blend_path)
+		for name in want:
+			collection = bpy.data.collections.get(name if name.startswith(("w_", "fx_")) else "w_" + name)
+			if collection:
+				for obj in list(collection.objects):
+					bpy.data.objects.remove(obj, do_unlink=True)
+				bpy.data.collections.remove(collection)
+	else:
+		for o in list(bpy.data.objects):
+			bpy.data.objects.remove(o, do_unlink=True)
 	materials()
 	built = []
 	jobs = [("w_" + k, v["fn"]) for k, v in WEAPONS.items()] + EXTRAS
@@ -939,7 +1000,7 @@ def main():
 			print("WEAPON %-10s %6d tris  %.3f x %.3f x %.3f m  (%d KB)" % (name, tris, size.x, size.y, size.z, os.path.getsize(path) // 1024))
 		if name.startswith("w_"):
 			built.append((c, root))
-	bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BUILD, "weapons.blend"))
+	bpy.ops.wm.save_as_mainfile(filepath=blend_path)
 	if "--no-preview" not in argv and built:
 		preview(built)
 	print("WEAPONS DONE", len(built))

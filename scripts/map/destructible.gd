@@ -8,7 +8,8 @@ enum Kind { WALL, EXTERIOR, FLOOR, BARRICADE }
 signal changed
 
 const WALL_SHADER := preload("res://scripts/map/wall.gdshader")
-const OFFSCREEN := Vector3(0, -5000, 0)
+const SKIN := preload("res://scripts/map/wall_skin.gd")
+const SUPPORT_NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 var kind: Kind = Kind.WALL
 var width := 4.0
@@ -24,14 +25,17 @@ var max_cell_hp := 3.0
 var reinforceable := false
 var reinforced := false
 var rooms: Array = []
+var openings: Array = []
 var debris_color := Color(0.82, 0.8, 0.75)
+var debris_kind := "plaster"  # shards thrown: "plaster", "wood" (fx_debris_<kind>.glb), "metal" once reinforced
 var nav_holes: Array = []  # [x_start, x_end] runs already linked for navigation
 var floor_opened := false
 
-var _mm: MultiMesh
-var _mmi: MultiMeshInstance3D
+var _skin: MeshInstance3D
+var _skin_dirty := false
 var _mat: ShaderMaterial
 var _alive := 0
+var _impact_marks := {}
 
 
 ## openings: Array of Rect2 in local (x, y) metres where no cell exists (doors, windows).
@@ -51,14 +55,17 @@ func setup(p_kind: Kind, w: float, h: float, t: float, cell: float, openings: Ar
 			max_cell_hp = 6.0
 			collision_layer = Assets.L_WORLD
 			debris_color = Color(0.55, 0.3, 0.22)
+			debris_kind = "masonry"
 		Kind.BARRICADE:
 			max_cell_hp = 1.0
 			collision_layer = Assets.L_BARRICADE
 			debris_color = Color(0.45, 0.32, 0.2)
+			debris_kind = "wood"
 		Kind.FLOOR:
 			max_cell_hp = 4.0
 			collision_layer = Assets.L_WORLD
 			debris_color = Color(0.55, 0.42, 0.3)
+			debris_kind = "wood"
 		_:
 			max_cell_hp = 3.0
 			collision_layer = Assets.L_WORLD
@@ -66,12 +73,6 @@ func setup(p_kind: Kind, w: float, h: float, t: float, cell: float, openings: Ar
 
 	var box := BoxShape3D.new()
 	box.size = Vector3(cell_w, cell_h, t)
-	var mesh := BoxMesh.new()
-	mesh.size = box.size
-	_mm = MultiMesh.new()
-	_mm.transform_format = MultiMesh.TRANSFORM_3D
-	_mm.mesh = mesh
-	_mm.instance_count = cols * rows
 	hp.resize(cols * rows)
 	owner_ids.resize(cols * rows)
 	for r in rows:
@@ -86,18 +87,16 @@ func setup(p_kind: Kind, w: float, h: float, t: float, cell: float, openings: Ar
 			if open:
 				hp[i] = -1.0
 				owner_ids[i] = -1
-				_mm.set_instance_transform(i, Transform3D(Basis(), OFFSCREEN))
 				continue
 			hp[i] = max_cell_hp
 			var oid := create_shape_owner(self)
 			shape_owner_add_shape(oid, box)
 			shape_owner_set_transform(oid, Transform3D(Basis(), center))
 			owner_ids[i] = oid
-			_mm.set_instance_transform(i, Transform3D(Basis(), center))
 			_alive += 1
-	_mmi = MultiMeshInstance3D.new()
-	_mmi.multimesh = _mm
-	add_child(_mmi)
+	_skin = MeshInstance3D.new()
+	_skin.name = "WallSkin"
+	add_child(_skin)
 	_mat = ShaderMaterial.new()
 	_mat.shader = WALL_SHADER
 	var a: String = style.get("a", "plastered_wall_04")
@@ -111,11 +110,20 @@ func setup(p_kind: Kind, w: float, h: float, t: float, cell: float, openings: Ar
 	_mat.set_shader_parameter("scale_a", style.get("scale_a", 0.5))
 	_mat.set_shader_parameter("scale_b", style.get("scale_b", 0.5))
 	_mat.set_shader_parameter("scale_r", 0.6)
-	_mmi.material_override = _mat
+	_mat.set_shader_parameter("wall_kind", int(kind))
+	_mat.set_shader_parameter("half_depth", t * 0.5)
+	_mat.set_shader_parameter("course_height", cell_h)
+	_skin.material_override = _mat
+	_rebuild_skin()
 
 
 func _ready() -> void:
 	_mat.set_shader_parameter("front_dir", global_transform.basis.z.normalized())
+
+
+func _rebuild_skin() -> void:
+	_skin_dirty = false
+	_skin.mesh = SKIN.build(hp, cols, rows, Vector2(cell_w, cell_h), thickness) if _alive > 0 else null
 
 
 func cell_center(i: int) -> Vector3:
@@ -141,16 +149,22 @@ func is_open() -> bool:
 
 
 ## A bullet hits at world point `p` travelling along `dir`. Returns true when it carries on through.
-func bullet_hit(p: Vector3, dir: Vector3, damage: float) -> bool:
+func bullet_hit(p: Vector3, dir: Vector3, damage: float, surface_normal := Vector3.ZERO) -> bool:
 	if reinforced:
-		_spark(p, -dir)
+		_spark(p, surface_normal if surface_normal != Vector3.ZERO else -dir)
 		return false
 	var local := to_local(p + dir.normalized() * 0.02)
 	var i := cell_at_local(local)
 	if hp[i] > 0.0:
-		hp[i] -= damage
-		if hp[i] <= 0.0:
+		if hp[i] <= damage:
 			_remove_cells([i], p, -dir)
+		else:
+			hp[i] -= damage
+			var n := surface_normal if surface_normal != Vector3.ZERO else -dir
+			var marks: Array = _impact_marks.get(i, [])
+			marks.append(Effects.bullet_hole(p, n, self, debris_kind))
+			_impact_marks[i] = marks
+			Effects.burst(p, n, debris_color, 3, 0.026, false, debris_kind)
 	return true
 
 
@@ -166,7 +180,11 @@ func cut(world_center: Vector3, half_w: float, half_h: float, hard := false) -> 
 		if hp[i] <= 0.0:
 			continue
 		var cc := cell_center(i)
-		if absf(cc.x - lc.x) <= half_w and absf(cc.y - lc.y) <= half_h:
+		var dx := absf(cc.x - lc.x) / maxf(half_w, cell_w * 0.5)
+		var dy := absf(cc.y - lc.y) / maxf(half_h, cell_h * 0.5)
+		var contour := maxf(dx, dy) + (0.03 if hard else 0.23) * minf(dx, dy)
+		var clear_core := dx <= 0.80 and dy <= 0.99
+		if clear_core or contour < 1.0 + _edge_variation(i) * (0.042 if hard else 0.14):
 			hit.append(i)
 	if not hit.is_empty():
 		if hard and reinforced:
@@ -185,11 +203,15 @@ func blast(world_center: Vector3, radius: float) -> int:
 	var r := sqrt(radius * radius - lc.z * lc.z)
 	var hit: Array = []
 	for i in hp.size():
-		if hp[i] > 0.0 and Vector2(cell_center(i).x - lc.x, cell_center(i).y - lc.y).length() <= r:
+		if hp[i] > 0.0 and Vector2(cell_center(i).x - lc.x, cell_center(i).y - lc.y).length() <= r * (1.0 + 0.17 * _edge_variation(i)):
 			hit.append(i)
 	if not hit.is_empty():
 		_remove_cells(hit, world_center, global_transform.basis.z)
 	return hit.size()
+
+
+func _edge_variation(i: int) -> float:
+	return sin(float(i) * 2.71 + position.x * 2.35 + position.z * 1.63)
 
 
 func destroy_all() -> void:
@@ -219,21 +241,72 @@ func reinforce(defender_point: Vector3) -> void:
 
 
 func _remove_cells(indices: Array, fx_pos: Vector3, fx_normal: Vector3) -> void:
-	for i in indices:
-		hp[i] = 0.0
-		if owner_ids[i] >= 0:
-			shape_owner_set_disabled(owner_ids[i], true)
-		_mm.set_instance_transform(i, Transform3D(Basis(), OFFSCREEN))
-		_alive -= 1
+	for i: int in indices:
+		_open_cell(i)
+	if kind == Kind.WALL and _alive > 0:
+		var disconnected := _unsupported()
+		for i: int in disconnected:
+			_open_cell(i)
+		indices.append_array(disconnected)
+	if not _skin_dirty:
+		_skin_dirty = true
+		_rebuild_skin.call_deferred()
 	if kind == Kind.BARRICADE and intact_ratio() < 0.35 and _alive > 0:
 		destroy_all()
 		return
 	_debris(fx_pos, fx_normal, indices.size())
+	if indices.size() >= 5:
+		for j in mini(indices.size(), 6):
+			var i: int = indices[floori(float(j * indices.size()) / 6.0)]
+			var source := to_global(cell_center(i)) + fx_normal * (thickness * 0.55)
+			Effects.rubble(source, fx_normal, "metal" if reinforced else debris_kind, debris_color)
 	if indices.size() > 2:
 		Assets.play3d("debris" if kind != Kind.BARRICADE else "wood_break", fx_pos, 0.0, 45.0)
 	else:
 		Assets.play3d("chip", fx_pos, -8.0, 25.0)
 	changed.emit()
+
+
+func _open_cell(i: int) -> void:
+	hp[i] = 0.0
+	shape_owner_set_disabled(owner_ids[i], true)
+	_alive -= 1
+	for mark in _impact_marks.get(i, []):
+		if is_instance_valid(mark):
+			mark.queue_free()
+	_impact_marks.erase(i)
+
+
+func _unsupported() -> Array[int]:
+	var visited := PackedByteArray()
+	visited.resize(hp.size())
+	var queue: Array[int] = []
+	for y in rows:
+		for x in cols:
+			if x != 0 and x != cols - 1 and y != 0 and y != rows - 1:
+				continue
+			var i := y * cols + x
+			if hp[i] > 0.0:
+				visited[i] = 1
+				queue.append(i)
+	var next := 0
+	while next < queue.size():
+		var i := queue[next]
+		next += 1
+		for n: Vector2i in SUPPORT_NEIGHBORS:
+			var x := i % cols + n.x
+			var y := floori(float(i) / cols) + n.y
+			if x < 0 or y < 0 or x >= cols or y >= rows:
+				continue
+			var j := y * cols + x
+			if hp[j] > 0.0 and visited[j] == 0:
+				visited[j] = 1
+				queue.append(j)
+	var result: Array[int] = []
+	for i in hp.size():
+		if hp[i] > 0.0 and visited[i] == 0:
+			result.append(i)
+	return result
 
 
 ## Columns (metres) where the bottom 1.9 m is fully open: places where a person can walk through.
@@ -260,10 +333,11 @@ func walkable_holes() -> Array:
 
 func _spark(p: Vector3, n: Vector3) -> void:
 	Effects.burst(p, n, Color(1.0, 0.8, 0.4), 6, 0.03, true)
+	Effects.burst(p, n, debris_color, 2, 0.025, false, "metal")
 	Assets.play3d("ricochet", p, -6.0, 25.0)
 
 
 func _debris(p: Vector3, n: Vector3, count: int) -> void:
-	Effects.burst(p, n, debris_color, clampi(count * 3, 4, 40), 0.05 if count < 4 else 0.09, false)
+	Effects.burst(p, n, debris_color, clampi(count * 3, 4, 40), 0.05 if count < 4 else 0.09, false, "metal" if reinforced else debris_kind)
 	if count > 3:
 		Effects.dust(p, clampf(count * 0.04, 0.6, 2.5))

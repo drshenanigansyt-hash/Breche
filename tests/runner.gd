@@ -9,11 +9,16 @@ extends Node3D
 ##   menu      main menu, options, controls, operator selection
 ##   nav       paths from both attacker spawns to every bomb
 ##   models    the game's own models (tools/blender/build_models.py) and an operator in full gear
+##   destruction  damage, fracture geometry, support, reinforcement, and collision
+##   rappel       exterior rope approach, ascent, blocked entry, and window traversal
 ## Always quits by itself (real-time limit per mode).
 
-const LIMITS := {"map": 120.0, "nav": 60.0, "match": 600.0, "play": 150.0, "play_def": 150.0, "fps": 150.0, "menu": 90.0, "models": 90.0}
+const LIMITS := {"map": 120.0, "nav": 60.0, "match": 600.0, "play": 150.0, "play_def": 150.0, "fps": 150.0, "menu": 90.0, "models": 90.0,
+	"destruction": 35.0, "rappel": 45.0}
 const OWN_MODELS := ["drone", "frag", "impact", "sonar", "breach_detonator", "breach_pack", "tripwire_emitter",
-	"defuser", "bomb", "helmet", "vest", "pouch", "backpack", "kneepad", "boot", "armband"]
+	"defuser", "bomb", "helmet", "vest", "pouch", "backpack", "kneepad", "boot", "armband",
+	"bathtub", "sink_vanity", "toilet", "ceiling_light", "radiator", "wall_outlet", "wall_switch", "picture_frame",
+	"curtains", "bedside_lamp"]
 const MAP_SHOTS := [
 	["exterieur_rue", Vector3(26.0, 9.0, 34.0), Vector3(9.0, 2.5, 8.0)],
 	["exterieur_jardin", Vector3(-6.0, 7.0, -14.0), Vector3(10.0, 2.0, 6.0)],
@@ -22,6 +27,8 @@ const MAP_SHOTS := [
 	["hall_escalier", Vector3(8.8, 1.7, 13.0), Vector3(13.0, 2.0, 9.5)],
 	["chambre", Vector3(7.0, 4.9, 13.0), Vector3(2.0, 3.6, 8.0)],
 	["garage", Vector3(15.0, 1.8, 13.0), Vector3(18.0, 0.8, 7.0)],
+	["salle_de_bain", Vector3(14.5, 4.9, 5.6), Vector3(19.0, 3.4, 1.0)],
+	["chambre_rideaux", Vector3(5.5, 4.8, 9.0), Vector3(3.2, 4.2, 14.0)],
 ]
 
 var _mode := "map"
@@ -57,6 +64,10 @@ func _ready() -> void:
 			await _nav_test()
 		"models":
 			await _models_test()
+		"destruction":
+			await _destruction_test()
+		"rappel":
+			await _rappel_test()
 		_:
 			push_error("Unknown mode: " + _mode)
 	print("RUNNER DONE ", _mode)
@@ -65,6 +76,7 @@ func _ready() -> void:
 	for n in get_tree().root.find_children("*", "AudioStreamPlayer3D", true, false) + get_tree().root.find_children("*", "AudioStreamPlayer", true, false):
 		(n as Node).queue_free()
 	await _frames(3)
+	await get_tree().create_timer(0.16, true, false, true).timeout
 	get_tree().quit()
 
 
@@ -115,6 +127,142 @@ func _map_shots() -> void:
 	for s in MAP_SHOTS:
 		cam.look_at_from_position(s[1], s[2], Vector3.UP)
 		await _shot("map_" + s[0])
+	# Decor hung on a wall comes down with the wall behind it.
+	var before: int = house._hung.size()
+	var entry: Array = house._hung[0]
+	var hung: Node3D = entry[0]
+	var held: Array = entry[1][0]
+	var wall: Destructible = held[0]
+	wall.blast(wall.global_transform * wall.cell_center(held[1]), 0.6)
+	await _frames(3)
+	print("HUNG %d props, %d after the blast (%s)" % [before, house._hung.size(), hung.name if is_instance_valid(hung) else "freed"])
+	if house._hung.size() >= before or is_instance_valid(hung):
+		push_error("A hung prop stayed up after its wall was blasted")
+
+
+func _destruction_test() -> void:
+	var house := House.new()
+	add_child(house)
+	house.geo = house
+	house._environment()
+	house._box(Vector3(1.8, -0.10, 0), Vector3(12, 0.20, 7), Assets.pbr("laminate_floor_02"), true)
+	var panel := Destructible.new()
+	panel.setup(Destructible.Kind.WALL, 4.0, 3.0, 0.24, 0.25, [], {"a": "plastered_wall_04"})
+	panel.reinforceable = true
+	house.add_child(panel)
+	var cam := Camera3D.new()
+	house.add_child(cam)
+	cam.current = true
+	cam.look_at_from_position(Vector3(3.55, 1.65, 3.2), Vector3(2.15, 1.35, 0), Vector3.UP)
+	var lamp := OmniLight3D.new()
+	lamp.light_energy = 1.25
+	lamp.omni_range = 5.5
+	lamp.position = Vector3(1.6, 2.45, 1.6)
+	house.add_child(lamp)
+	await get_tree().physics_frame
+	var index := panel.cols * 7 + 4
+	var p := panel.cell_center(index)
+	panel.bullet_hit(p + Vector3.BACK * 0.12, Vector3.FORWARD, 1.0, Vector3.BACK)
+	if panel.hp[index] != 2.0 or not panel._impact_marks.has(index):
+		push_error("destruction: shallow impact did not retain the cell and mark")
+	var skin_before: Mesh = panel._skin.mesh
+	panel.bullet_hit(p + Vector3.BACK * 0.12, Vector3.FORWARD, 3.0, Vector3.BACK)
+	await _frames(3)
+	await get_tree().physics_frame
+	var space := get_world_3d().direct_space_state
+	var through := PhysicsRayQueryParameters3D.create(p + Vector3.BACK, p + Vector3.FORWARD, Assets.L_WORLD)
+	var neighbor := p + Vector3.RIGHT * panel.cell_w
+	var blocked := PhysicsRayQueryParameters3D.create(neighbor + Vector3.BACK, neighbor + Vector3.FORWARD, Assets.L_WORLD)
+	if panel.hp[index] != 0.0 or panel._impact_marks.has(index) or skin_before == panel._skin.mesh:
+		push_error("destruction: the cell, mark and wall mesh did not update together")
+	if not space.intersect_ray(through).is_empty() or space.intersect_ray(blocked).is_empty():
+		push_error("destruction: opening and surviving neighbor disagree with collision")
+
+	var island := panel.cols * 5 + 9
+	var ring: Array = [island - 1, island + 1, island - panel.cols, island + panel.cols]
+	panel._remove_cells(ring, panel.cell_center(island), Vector3.BACK)
+	if panel.hp[island] != 0.0:
+		push_error("destruction: unsupported plaster stayed suspended")
+	panel.cut(Vector3(2.65, 0.96, 0.12), 0.74, 1.24)
+	await _frames(4)
+	if panel.walkable_holes().is_empty():
+		push_error("destruction: full-height breach was not recognized for navigation")
+	await _shot("reprise_breach_plaster")
+
+	var steel := Destructible.new()
+	steel.setup(Destructible.Kind.EXTERIOR, 3.4, 3.0, 0.30, 0.25, [], {"a": "red_brick_03"})
+	steel.position = Vector3(5, 0, 0)
+	house.add_child(steel)
+	steel.reinforce(steel.global_position + Vector3.BACK)
+	var center := steel.to_global(Vector3(1.6, 1.2, 0.15))
+	if steel.bullet_hit(center, Vector3.FORWARD, 99.0) or steel.blast(center, 1.0) != 0 or steel.cut(center, 0.7, 0.9) != 0:
+		push_error("destruction: soft damage bypassed steel")
+	if steel.cut(center, 0.7, 1.1, true) < 6:
+		push_error("destruction: hard breach failed on steel")
+	cam.look_at_from_position(Vector3(7.5, 1.7, 3.2), Vector3(6.6, 1.4, 0), Vector3.UP)
+	await _shot("reprise_breach_steel")
+	print("DESTRUCTION: impact, collision, unsupported cells, navigation and reinforcement checked")
+	house.queue_free()
+	await _frames(4)
+
+
+func _rappel_test() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.round_select.connect(func(_info): m.begin_round({"op": "torche", "primary": "k21", "spawn": "Jardin"}))
+	m.start({"side": Catalog.Side.ATTACK, "difficulty": 0, "prep_time": 1.0, "action_time": 120.0})
+	if not await _wait_until(func(): return m.phase == "action" and m.player != null, 25.0):
+		push_error("rappel: no active player")
+		return
+	var p := m.player
+	p.leave_special_view()
+	for c in m.combatants:
+		if c is Bot:
+			(c as Node).process_mode = Node.PROCESS_MODE_DISABLED
+	if m.house.rappel_routes.is_empty():
+		push_error("rappel: no upper-floor routes")
+		return
+	var lane: Dictionary = m.house.rappel_routes[0]
+	var foot: Vector3 = lane.foot
+	var outward: Vector3 = lane.outward
+	p.global_position = foot + outward * 0.43
+	p.look_at(p.global_position - outward)
+	p.pitch = 0.0
+	await _frames(15)
+	p.side = Catalog.Side.DEFENSE
+	if p._begin_rappel():
+		push_error("rappel: defender attached to attacker route")
+	p.side = Catalog.Side.ATTACK
+	p._traverse_requested = true
+	await _frames(6)
+	if p._rappel.is_empty() or not p._rope.visible:
+		push_error("rappel: approach did not attach rope")
+		return
+	Input.action_press("move_forward")
+	var reached := await _wait_until(func(): return absf(p.global_position.y - float(lane.entry_y)) < 0.06, 5.0)
+	Input.action_release("move_forward")
+	if not reached:
+		push_error("rappel: ascent did not reach the upper window")
+		return
+	await _shot("reprise_rappel_window")
+	var slot: Dictionary = lane.slot
+	var barricade := slot.node as Destructible
+	if not is_instance_valid(barricade) or barricade.is_open():
+		barricade = m.house.place_barricade(slot)
+	await _frames(3)
+	if p._enter_rappel_window():
+		push_error("rappel: player entered through a solid barricade")
+		return
+	barricade.destroy_all()
+	await _frames(3)
+	if not p._enter_rappel_window() or not p._rappel.is_empty() or p._rope.visible or not m.house.is_inside(p.global_position):
+		push_error("rappel: clear window did not finish traversal")
+	if m.house.rappel_routes[0].is_empty():
+		push_error("rappel: detaching corrupted the map route")
+	await _shot("reprise_rappel_inside")
+	print("RAPPEL: attacker ascent, barricade block and clear entry checked")
+	m.queue_free()
+	await _frames(5)
 
 
 # ---------------------------------------------------------------- bots against bots
@@ -208,7 +356,11 @@ func _play_test(side: int) -> void:
 			await _shot("play_atk_breach_placed")
 			p.global_position = out + n * 4.5 + Vector3.UP * 0.05
 			await _frames(5)
-			print("breach fired: ", Gadgets.use(p, "breach"), " holes=", panel.walkable_holes())
+			var fired := Gadgets.use(p, "breach")
+			var openings := panel.walkable_holes()
+			print("breach fired: ", fired, " holes=", openings)
+			if fired != "" or openings.is_empty():
+				push_error("play: a wall charge did not leave a traversable opening")
 			await _frames(40)
 			p.global_position = out + n * 3.0 + Vector3.UP * 0.05
 			await _shot("play_atk_breach_done")
@@ -302,9 +454,15 @@ func _fps_test() -> void:
 		await _shot("fps_%s_reload" % id)
 		await _wait_until(func(): return not p.weapon().reloading(), 6.0)
 		await _wait_real(0.3)
-	p.call("viewmodel_gesture", "Throw")
-	await _wait_real(0.35)
+	p.gadgets["frag"] = 1
+	Gadgets.use(p, "frag")
+	await _wait_real(0.18)
+	if not is_instance_valid(p._held_gadget) or p._held_gadget.get_parent() != p._vm_bones.get("held_l"):
+		push_error("fps: thrown gadget did not follow the hand during windup")
 	await _shot("fps_throw")
+	await _wait_real(0.40)
+	if is_instance_valid(p._held_gadget):
+		push_error("fps: thrown gadget stayed in the hand after release")
 	p.call("_vm_play", "Melee")
 	await _wait_real(0.2)
 	await _shot("fps_melee")
@@ -448,6 +606,36 @@ func _models_test() -> void:
 		await get_tree().process_frame
 	cam.look_at_from_position(op2.position + Vector3(1.4, 1.0, -1.6), op2.position + Vector3(0, 0.7, 0), Vector3.UP)
 	await _shot("models_operator_pistol")
+	_tint_check()
+
+
+## Team colours on baked models: the part of the colour atlas each tinted surface uses must be neutral
+## grey to be kept under the tint. Reads the UVs from the glTF files (no mesh data without a renderer).
+func _tint_check() -> void:
+	for id in OWN_MODELS + ["operator", "fp_arms", "vm_sleeve"]:
+		var path := "res://assets/breche/%s.glb" % id
+		if not FileAccess.file_exists(path):
+			continue
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		if doc.append_from_file(path, state) != OK:
+			push_error("Cannot read " + path)
+			continue
+		var seen := {}
+		for gm: GLTFMesh in state.meshes:
+			var im := gm.mesh
+			for s in im.get_surface_count():
+				var mat := im.get_surface_material(s) as BaseMaterial3D
+				if mat == null or not mat.resource_name.begins_with("Tint") or mat.albedo_texture == null:
+					continue
+				var arrays := im.get_surface_arrays(s)
+				var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+				var mean := Assets.map_mean(mat.albedo_texture, uvs)
+				var line := "TINT %s %s/%s mean (%.2f %.2f %.2f) -> %s" % [id, gm.resource_name, mat.resource_name,
+					mean.r, mean.g, mean.b, "colour map kept" if Assets.neutral_map(mean) else "colour map dropped"]
+				if not seen.has(line):
+					seen[line] = true
+					print(line)
 
 
 # ---------------------------------------------------------------- navigation

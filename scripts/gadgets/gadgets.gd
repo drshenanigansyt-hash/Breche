@@ -162,7 +162,9 @@ static func surfaces_near(house: House, pos: Vector3, r: float) -> Array:
 	var out: Array = []
 	for d in all:
 		var dd := d as Destructible
-		if dd.to_global(Vector3(dd.width * 0.5, dd.height * 0.5, 0.0)).distance_to(pos) < r:
+		var local := dd.to_local(pos)
+		var nearest := Vector3(clampf(local.x, 0.0, dd.width), clampf(local.y, 0.0, dd.height), 0.0)
+		if local.distance_squared_to(nearest) < r * r:
 			out.append(dd)
 	return out
 
@@ -301,12 +303,13 @@ class Thrown extends Area3D:
 	var resting := false
 	var pulses := 0
 	var _pulse_t := 0.0
+	var _windup := 0.0
 
 	func setup(p_user: Combatant, p_kind: String) -> void:
 		user = p_user
 		kind = p_kind
 		add_to_group("gadgets")
-		collision_layer = Assets.L_GADGET
+		collision_layer = 0
 		collision_mask = 0
 		monitoring = false
 		var s := SphereShape3D.new()
@@ -314,15 +317,33 @@ class Thrown extends Area3D:
 		Gadgets._shape(self, s)
 		# Models "sonar", "frag" and "impact"; a stuck sonar points its dome out of the surface (-Z).
 		Gadgets._model(self, kind, Vector3.ZERO)
+		user.visual.action("throw")
+		if user is Player:
+			_windup = (user as Player).prepare_throw(kind)
+		if _windup > 0.0:
+			hide()
+		else:
+			_launch()
+
+	func _launch() -> void:
+		if user is Player:
+			(user as Player).release_gadget()
+		show()
+		collision_layer = Assets.L_GADGET
 		var dir := user.aim_direction()
 		global_position = user.eye_position() + dir * 0.45
 		vel = dir * (14.0 if kind == "impact" else 11.0) + Vector3.UP * 2.2 + user.velocity * 0.5
 		Assets.play3d("swing", global_position, -6.0, 15.0)
-		user.visual.action("throw")
-		if user.has_method("viewmodel_gesture"):
-			user.call("viewmodel_gesture", "Throw")
 
 	func _physics_process(delta: float) -> void:
+		if _windup > 0.0:
+			if not is_instance_valid(user) or not user.alive:
+				queue_free()
+				return
+			_windup -= delta
+			if _windup <= 0.0:
+				_launch()
+			return
 		age += delta
 		if not resting:
 			vel.y -= 14.0 * delta
