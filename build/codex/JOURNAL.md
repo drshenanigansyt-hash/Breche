@@ -1,0 +1,118 @@
+# Journal de modélisation de Brèche
+
+## 1. Armes — terminée
+
+- Brief, scripts de construction et sept planches d’origine consultés. Référence des GLB existants relevée dans `baseline_glb.json` pour comparer les nœuds, le skinning et les durées.
+- M44 : poignée lissée et talon arrondi, rainures extérieures et médaillons. P-9 : culasse facettée, stries plus profondes, profils et finitions distincts entre carcasse et culasse. K-21 : olive plus sombre, plaques de crosse et fixations. Les quatre autres armes ont reçu des retouches de matière et de détail.
+- GLB reconstruits et vérifiés : `w_fa9` (18 534 tris), `w_k21` (12 324), `w_pm45` (10 070), `w_cal12` (14 709), `w_v762` (17 008), `w_p9` (7 806), `w_m44` (7 978), `fx_casing`, `fx_shell`. Les sept armes contiennent trois cartes intégrées avec tangentes, en 2048 pour les longues et en 1024 pour les deux pistolets.
+- Repères vérifiés contre les exports d’origine : `Muzzle_*`, `Sight_*`, `Eject_*`, `Mag_*`, `Action_*` et `Action_m44_pivot`. L’origine est le centre du poing droit, +Y vers la bouche et +Z vers le haut en Blender. Les points de prise, hauteurs de visée et axes ont été conservés.
+- Les trois vues de chaque arme figurent dans `build/blender/gun_<id>.png`. Le contrôle final a supprimé les anneaux doublés dans la pompe du Calibre 12 et soudé les arêtes coïncidentes à l’export. L’avertissement de validation du boîtier a disparu au réexport.
+- Question d’intégration : le M44 conserve son barillet sous `Mag_m44` et son montage d’origine sans `Eject_m44`. Confirmer côté jeu si un repère dédié à l’éjection manuelle devient utile.
+
+## 2. Bras subjectifs — terminée
+
+- `fp_arms.glb` reconstruit. Les 36 nœuds, les os de skin, les 53 clips et leurs durées correspondent à la référence. Le GLB de jeu contient le rig et les bras, avec `weapon`, `gun_mag` et `gun_action` pour les armes chargées séparément.
+- `build/blender/fp_arms.blend` et les sept `fp_<id>.png` utilisent les GLB finaux et leurs textures. Les vignettes latérales permettent de voir la poignée, le garde-main et les manipulations du chargeur, de la pompe, du verrou et du barillet. Points de prise conservés.
+- Les trois armes automatiques sans clip `Fire` dédié ont une vignette vide à cet emplacement. Aucune question bloquante.
+
+## 3. Gadgets et équipement — terminée
+
+- GLB reconstruits avec albédo, rugosité/métal et normales intégrés en 1024 : `drone`, `frag`, `impact`, `sonar`, `breach_strip`, `breach_detonator`, `breach_pack`, `lance`, `shield`, `wire`, `tripwire_emitter`, `bomb`, `defuser`, `helmet`, `vest`, `pouch`, `backpack`, `kneepad`, `boot`, `armband`, `vm_sleeve`, `vm_glove`.
+- Caoutchouc granuleux, tissus tramés, peintures et métaux brossés. Le drone passe de 31 552 à 7 857 tris exportés. Fixations et nervures de l’émetteur ajoutées sous `FaceFasteners` et `GripRibs`. Les 13 gadgets restent entre 1 000 et 8 000 tris.
+- Noms d’origine, hiérarchies et repères conservés, notamment `CamPivot` et `Wheel_0` à `Wheel_3` pour le drone, et les matières `Tint_Main` et `Tint_Accent`. Les enveloppes des gadgets concordent à 3 mm près avec la référence. Pour le casque, le GLB incorpore le profil plus bas qui figurait déjà dans le script à l’ouverture.
+- Planche des 22 modèles vérifiée dans `build/blender/breche_models.png`. Question d’intégration : les surcharges de matière dans `Assets.tint` remplacent la surface entière. Les cartes des matières teintées restent disponibles dans les GLB.
+
+## 4. Effets — terminée
+
+- Sept GLB nouveaux. Les flammes et l’étincelle partent de l’origine à la bouche ou au point d’émission, vers +Y en Blender et −Z en Godot. Les textures émissives RGBA sont intégrées, avec alpha `BLEND` et faces recto verso.
+
+| GLB | Dimensions Blender X × Y × Z (m) | Nœuds sous la racine `<id>_root` |
+|---|---:|---|
+| `fx_muzzle_rifle` | 0,1500 × 0,3600 × 0,1299 | `RifleFlare_1` à `3` |
+| `fx_muzzle_pistol` | 0,0950 × 0,2000 × 0,0823 | `PistolFlare_1` à `3` |
+| `fx_muzzle_shotgun` | 0,2700 × 0,2900 × 0,2700 | `ShotgunFlare_1` à `4` |
+| `fx_spark` | 0,0160 × 0,0750 × 0,0160 | `SparkTrail_1` et `2` |
+| `fx_debris_plaster` | 0,0626 × 0,0566 × 0,0331 | `PlasterShard_01` à `05` |
+| `fx_debris_wood` | 0,0536 × 0,0872 × 0,0295 | `WoodShard_01` à `05` |
+| `fx_debris_metal` | 0,0553 × 0,0668 × 0,0212 | `MetalShard_01` à `04` |
+
+- Les éclats sont disposés autour de l’origine, avec un pivot centré par mesh et un atlas 512 par matériau. Planche vérifiée dans `build/blender/breche_fx.png`.
+- Question d’intégration : les éclats peuvent être instanciés en grappe avec leurs poses source, ou mobilisés individuellement depuis leur pivot.
+
+## 5. Décor — terminée
+
+- Dix GLB nouveaux, avec albédo, rugosité/métal et normales intégrés en 1024. Chaque racine est nommée `<id>_root`, centrée sur la base à Z=0, avant +Y en Blender et −Z en Godot. Le verso des accessoires muraux se trouve du côté −Y en Blender.
+
+| GLB | Dimensions Blender X × Y × Z (m) | Nœuds principaux |
+|---|---:|---|
+| `bathtub` | 2,200 × 0,900 × 0,600 | `TubBody`, `TubDrainRing`, `TubOverflow` |
+| `sink_vanity` | 1,000 × 0,603 × 0,900 | `VanityCabinet`, `VanityDoors`, `VanityStoneTop`, `VanityMixer` |
+| `toilet` | 0,408 × 0,623 × 0,768 | `ToiletBowl`, `ToiletSeat`, `ToiletCistern`, `ToiletFlushButton` |
+| `ceiling_light` | 0,600 × 0,600 × 0,050 | `CeilingHousing`, `CeilingBackplate`, `CeilingDiffuser` (matériau `Emit`) |
+| `radiator` | 1,120 × 0,112 × 0,566 | `RadiatorFins`, `RadiatorPipe`, `RadiatorThermostat` |
+| `wall_outlet` | 0,160 × 0,027 × 0,086 | `OutletFaceplate`, `OutletRecesses` |
+| `wall_switch` | 0,090 × 0,036 × 0,090 | `SwitchFaceplate`, `SwitchRocker` |
+| `picture_frame` | 0,604 × 0,045 × 0,448 | `FrameMoulding`, `FramePrint` (illustration originale procédurale) |
+| `curtains` | 1,647 × 0,124 × 1,613 | `CurtainPole`, `CurtainLeft`, `CurtainRight` |
+| `bedside_lamp` | 0,316 × 0,316 × 0,456 | `LampBase`, `LampLinenShade`, `LampBulb` (matériau `BulbWarm`) |
+
+- Planche `build/blender/breche_decor.png` et dessous du plafonnier dans `ceiling_light_under.png` contrôlés. Les exports vont de 742 à 7 108 triangles. Le diffuseur du plafonnier éclaire vers −Z Blender, soit −Y Godot. Placer la racine à 0,05 m sous le plafond pour affleurer la plaque de montage.
+- Aucune question bloquante.
+
+## 6. Opérateur — terminée
+
+- `operator.glb` réexporté à partir de la scène riggée. Les maillages `Body_M` et `Body_F` ont un atlas 2048 commun pour la trame du tissu et de la cagoule, avec un relief de plis aux genoux, aux coudes et aux hanches.
+- Matrices de repos des os, topologie et poids par sommet vérifiés identiques dans Blender avant et après. Les 26 nœuds, les os exportés, les noms et durées des 42 clips correspondent au GLB de référence. `Armature`, `Body_M`, `Body_F`, `Gear` et les matériaux `Tint_Suit`, `Tint_Main`, `Tint_Accent` conservent leurs noms.
+- Planches `hero_poses.png`, `hero_close.png`, `hero_female.png` inspectées avec les armes finales. Blender signale encore un avertissement de validation pour les deux maillages du corps et applique la limite d’influences glTF de l’export existant. Les rendus des poses inspectées et les contrôles du GLB sont passés.
+- Question d’intégration : comme pour l’équipement, la visibilité de la trame sur le tissu teinté dépend de la surcharge de matière côté jeu.
+
+## Vérification finale
+
+- 50 GLB vérifiés, dont 17 nouveaux. Rapport par fichier dans `final_validation.txt`. Il couvre les nœuds, repères, hiérarchies, textures intégrées, tangentes, budgets applicables, matériaux de teinte, clips et durées.
+- Le relais d’intégration figure dans `REPRISE.md`. Ce journal documente le lot de modélisation et ses contrats pour la reprise côté jeu.
+
+## Retours de relecture
+
+### 1. Teintes neutres — terminé
+
+- `Tint_Main` et `Tint_Accent` sont cuits sur une base `(0,8, 0,8, 0,8)` en linéaire, avec saleté, usure et occlusion en niveaux de gris. Les médianes de l’albédo cuit vont de 0,607 à 0,723 selon la surface. Les noms et les repères des nœuds correspondent à l’état avant relecture.
+- GLB modifiés — `armband.glb`, `backpack.glb`, `helmet.glb`, `kneepad.glb`, `pouch.glb`, `vest.glb`, `vm_sleeve.glb`. Planche dans `build/blender/breche_tints.png`.
+- Pour l’intégration, multiplier cet albédo par la teinte d’équipe en conservant la texture. Les GLB des bras et de l’opérateur sont identiques à leur état de départ.
+
+### 2. Seconde passe sur les armes — terminé
+
+- Inox du M44 assombri, rugosité plus variable et arêtes polies plus lisibles. Les sept armes ont reçu des gravures en creux, des jonctions et des fixations visibles, des surfaces de prise quadrillées et une séparation plus franche entre métal anodisé, acier et polymère mat.
+- GLB modifiés — `w_fa9.glb`, `w_k21.glb`, `w_pm45.glb`, `w_cal12.glb`, `w_v762.glb`, `w_p9.glb`, `w_m44.glb`. Planches contrôlées dans `build/blender/gun_<id>.png` et dans les deux feuilles `codex_gun_relecture_*.png`.
+- Transformations et hiérarchie des empties vérifiées contre l’état avant relecture. Le matériau exporté `W_Lens` correspond à la référence. Les GLB des bras et de l’opérateur sont identiques octet pour octet. Budgets et cartes intégrées contrôlés dans `relecture_02_verification.txt`.
+
+### 3. Couleurs des flammes — terminé
+
+- Les trois textures émissives ont un cœur blanc-jaune, une transition dorée et un bord orange. Alpha, intensité, plans croisés, noms et repères d’émission conservés. Le rendu de `build/blender/breche_fx.png` et les pixels embarqués ont été contrôlés.
+- GLB modifiés — `fx_muzzle_rifle.glb`, `fx_muzzle_pistol.glb`, `fx_muzzle_shotgun.glb`. L’étincelle et les trois ensembles d’éclats correspondent octet pour octet à l’état avant relecture.
+- Contrôle final dans `relecture_verification.txt` — 17 GLB modifiés exactement, avec les clips des bras, les os d’attache, les empties et `W_Lens` conservés. Ces vérifications ont été faites dans Blender et directement sur les GLB.
+
+## Reprise
+
+- État relevé avant intervention. Le dernier commit est `de1b339`, qui contient déjà les bras animés, les armes texturées et la suppression des anciens modèles Quaternius. Le diff local contient la deuxième passe artistique, la teinte des équipements, les effets GLB et leur intégration, ainsi que le mobilier et la décoration murale.
+- Import Godot 4.7.2 terminé. Les modes `nav`, `menu`, `models`, `fps`, `play`, `play_def` et `match` ont réussi. Le mode `map` a validé la chute du décor, puis signalé une ressource encore utilisée à la fermeture sur le premier passage. Le second passage en mode verbeux a terminé sans ce message.
+- Les captures préexistantes montrent aussi une étagère surdimensionnée et des façades peu détaillées. La taille des modèles, l’éclairage, les matériaux et les nouvelles interactions seront contrôlés sur des captures fraîches.
+- Modélisation terminée. Les finitions de l'uniforme ont été recuites sur une base grise neutre, via `build_operator.py -- --finish-existing`. Blender a contrôlé la topologie, les poids et la liaison au squelette. Les 42 clips ont été exportés. Dans Godot, les deux variantes conservent l'albédo sous la teinte d'équipe. GLB réexporté à cette étape — `operator.glb`.
+- Intégration de la relecture. Les GLB d'équipement, des sept armes et des flammes sont listés dans les trois étapes précédentes. Les nouveaux GLB validés en jeu comprennent aussi `fx_spark.glb`, `fx_debris_plaster.glb`, `fx_debris_wood.glb`, `fx_debris_metal.glb`, `bathtub.glb`, `sink_vanity.glb`, `toilet.glb`, `ceiling_light.glb`, `bedside_lamp.glb`, `curtains.glb`, `picture_frame.glb`, `radiator.glb`, `wall_outlet.glb` et `wall_switch.glb`. Les bras, leurs clips, les os d'attache et les repères des armes ont été conservés.
+- Jeu terminé. Brèches à bords irréguliers et couches apparentes, impacts persistants, éclats et gravats, renfort métallique, trous navigables et chute du décor. Rappel extérieur et franchissement des fenêtres à l'étage. La capture de jeu et le test vérifient l'ouverture de 1,015 m produite par une charge. La barricade empêche l'entrée par la fenêtre tant qu'elle est intacte.
+- Passe visuelle terminée. Encadrements et plinthes, garde-corps, bordures et massifs, finitions des toits, éclairage des pièces et des flammes de bouche. En vue subjective, l'arme s'abaisse près des obstacles et la grenade suit la main gauche jusqu'au départ.
+- L'archive locale des modèles d'export était présente alors que le dossier de modèles dans AppData était vide. Les deux modèles Windows ont été extraits dans une copie autonome de Godot sous `build/codex/godot-export/`. Export intégré `build/Breche.exe` réussi. Démarrage silencieux en mode sans écran puis avec Vulkan et rendu Forward+ hors écran. Les deux démarrages ont quitté avec le code 0, sans erreur ni avertissement.
+- Vérification finale. Les dix modes `nav`, `menu`, `models`, `fps`, `play`, `play_def`, `map`, `destruction`, `rappel` et `match` ont atteint leur marqueur de fin sans erreur ni avertissement Godot. Captures contrôlées dans `build/screens/`, dont `reprise_breach_plaster.png`, `reprise_rappel_window.png` et `map_exterieur_rue.png`. L'exporteur Blender émet encore les avertissements préexistants sur les maillages Body_M et Body_F et sur la limite de quatre influences par sommet.
+
+### Orientation et repères d’équipe
+
+- Le HUD affiche le cap de la caméra en degrés, les points cardinaux et le lieu observé en vue opérateur, drone ou caméra. Chaque marqueur d’équipe indique le nom de la zone avec sa distance. Aucun GLB modifié.
+
+## Lot 2
+
+Retour de Claude — Le commit `0e1c367` regroupe le rappel, les fenêtres, les brèches et leur collision, la navigation, les effets, les interactions en vue subjective, le décor, l’éclairage, les tests et la documentation de reprise. Le commit `cfbeafd` ajoute au HUD la boussole, le cap en degrés et les lieux sur les repères d’équipe. Claude reprend l’intégration Godot.
+
+- Équipement réexporté dans `assets/breche/` — `operator.glb`, `helmet.glb`, `vest.glb`, `backpack.glb`, `pouch.glb`, `kneepad.glb`, `boot.glb` et `armband.glb`.
+- Casque à coques d’oreilles, jugulaire et rails crantés. Gilet à découpe d’épaule, bandes latérales, attaches et rabats. Sac à bretelles et sangles de compression. Boucle de ceinture, passepoils, renforts de genoux et de coudes, coques individuelles des gants, lacets croisés et crampons en chevrons.
+- Le nœud et le maillage portés s’appellent `Gear`. Les repères et politiques de pondération de `gear_pieces` sont conservés. Atlas de l’équipement assemblé en 2048 px, accessoires séparés en 1024 px. Cuisson neutre des zones de teinte, avec trame, usure et relief. Les trois matériaux `Tint_Main`, `Tint_Accent` et `Tint_Suit` portent leurs textures dans le GLB.
+- Comptage dans les GLB avant et après — 13 128 puis 18 900 triangles pour Gear, soit +5 772. Comparaison binaire des attributs et des indices des deux corps, des matrices de liaison et de toutes les clés et interpolations des 42 clips réussie. Contrôle reproductible dans `build/codex/lot2_verify.py`.
+- Planche des sept accessoires dans `build/blender/operator_kit.png`. Inspection des vues `hero_poses.png`, `hero_close.png`, `hero_back.png` et `hero_side.png` en visée, déplacement, sprint et à genou. Aucune traversée manifeste sur les poses échantillonnées. Les avertissements d’export Blender sur les corps, les influences et les échantillonneurs de texture sont consignés dans `lot2_operator_final.log`. Aucune question en suspens.

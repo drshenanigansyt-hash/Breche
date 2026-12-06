@@ -1,0 +1,27 @@
+armband                   556 tris   3 noeuds   0 animations  [(1024, 1024), (1024, 1024), (1024, 1024)]
+armband Tint_Accent  albédo linéaire médian 0.723, 95e percentile du chroma 0.000
+armband Tint_Main  albédo linéaire médian 0.662, 95e percentile du chroma 0.000
+backpack                  940 tris   8 noeuds   0 animations  [(1024, 1024), (1024, 1024), (1024, 1024)]
+backpack Tint_Main  albédo linéaire médian 0.723, 95e percentile du chroma 0.000
+backpack Tint_Accent  albédo linéaire médian 0.607, 95e percentile du chroma 0.000
+helmet                   2528 tris  11 noeuds   0 animations  [(1024, 1024), (1024, 1024), (1024, 1024)]
+helmet Tint_Accent  albédo linéaire médian 0.621, 95e percentile du chroma 0.000
+helmet Tint_Main  albédo linéaire médian 0.701, 95e percentile du chroma 0.000
+kneepad                   492 tris   4 noeuds   0 animations  [(1024, 1024), (1024, 1024), (1024, 1024)]
+kneepad Tint_Main  albédo linéaire médian 0.644, 95e percentile du chroma 0.000
+pouch                     208 tris   5 noeuds   0 animations  [(1024, 1024), (1024, 1024), (1024, 1024)]
+pouch Tint_Main  albédo linéaire médian 0.708, 95e percentile du chroma 0.000
+vest                     1900 tris  10 noeuds   0 animations  [(1024, 1024), (1024, 1024), (1024, 1024)]
+vest Tint_Main  albédo linéaire médian 0.694, 95e percentile du chroma 0.000
+vest Tint_Accent  albédo linéaire médian 0.645, 95e percentile du chroma 0.000
+vm_sleeve                1556 tris   5 noeuds   0 animations  [(1024, 1024), (1024, 1024), (1024, 1024)]
+vm_sleeve Tint_Main  albédo linéaire médian 0.694, 95e percentile du chroma 0.000
+w_cal12                 14558 tris  10 noeuds   0 animations  [(2048, 2048), (2048, 2048), (2048, 2048)]
+w_fa9                   16666 tris  10 noeuds   0 animations  [(2048, 2048), (2048, 2048), (2048, 2048)]
+w_k21                   12184 tris  10 noeuds   0 animations  [(2048, 2048), (2048, 2048), (2048, 2048)]
+w_m44                    8440 tris  10 noeuds   0 animations  [(1024, 1024), (1024, 1024), (1024, 1024)]
+w_p9                     7377 tris  10 noeuds   0 animations  [(1024, 1024), (1024, 1024), (1024, 1024)]
+w_pm45                  10453 tris  10 noeuds   0 animations  [(2048, 2048), (2048, 2048), (2048, 2048)]
+w_v762                  15644 tris  10 noeuds   0 animations  [(2048, 2048), (2048, 2048), (2048, 2048)]
+GLB modifiés : armband, backpack, helmet, kneepad, pouch, vest, vm_sleeve, w_cal12, w_fa9, w_k21, w_m44, w_p9, w_pm45, w_v762
+fp_arms.glb et operator.glb identiques octet pour octet

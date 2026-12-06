@@ -1,0 +1,1 @@
+Gear 13128 -> 18900 triangles. Body attributes, skins and 42 animation channels sets verified.

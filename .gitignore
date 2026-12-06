@@ -1,5 +1,17 @@
 .godot/
-build/
+# build/: exports, test captures and logs, Godot copies stay out. Kept: Codex's modeling
+# brief, journal and checks (build/codex) and the model preview sheets (build/blender/*.png).
+build/*
+!build/codex/
+build/codex/*
+!build/codex/*.md
+!build/codex/*.py
+!build/codex/*.txt
+!build/codex/*.json
+!build/codex/*.jpg
+!build/blender/
+build/blender/*
+!build/blender/*.png
 assets/_zips/
 *.tmp
 
