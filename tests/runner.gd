@@ -324,6 +324,11 @@ func _play_test(side: int) -> void:
 	if side == Catalog.Side.ATTACK:
 		await _shot("play_atk_drone")
 		await _wait_until(func(): return m.phase == "action", 30.0)
+		# The defenders hold still while the player works on the facade: the breach check must not
+		# depend on a firefight (they could kill the player or shoot the charge off the wall).
+		var defenders: Array = m.alive_of(Catalog.Side.DEFENSE).filter(func(c): return c is Bot)
+		for b: Node in defenders:
+			b.process_mode = Node.PROCESS_MODE_DISABLED
 		await _frames(10)
 		await _shot("play_atk_fps_spawn")
 		# In front of the house, aiming at the facade.
@@ -364,6 +369,9 @@ func _play_test(side: int) -> void:
 			await _frames(40)
 			p.global_position = out + n * 3.0 + Vector3.UP * 0.05
 			await _shot("play_atk_breach_done")
+		for b: Node in defenders:
+			if is_instance_valid(b):
+				b.process_mode = Node.PROCESS_MODE_INHERIT
 		p.vm_layer.visible = false
 		# Bots seen from the front, to check facing and guns.
 		var bots: Array = m.alive_of(Catalog.Side.ATTACK).filter(func(c): return c is Bot)
