@@ -53,3 +53,4 @@ Jeu de tir tactique original en 5 contre 5 (attaque / défense, murs destructibl
 
 - Fait : boucle complète solo contre bots, 6 opérateurs, 7 armes, 8 gadgets + drones + caméras, destruction, renforts, barricades, HUD, menus, sons générés. Tous les modèles du jeu (opérateur et ses animations, armes texturées, bras en vue subjective animés par arme, gadgets, douilles, effets, décor de la maison) sont faits dans Blender par script.
 - Prochaine grande étape prévue : multijoueur en ligne.
+- Dépôt GitHub public `drshenanigansyt-hash/Breche` (remote `origin`, branche `main`) : pousser après chaque commit (décision de l'utilisateur, 06/12/2026). Une fois le dépôt indexé par Graphify, passer par Graphify pour les questions sur le code (économie de tokens).
