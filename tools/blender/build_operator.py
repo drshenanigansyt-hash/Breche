@@ -321,7 +321,22 @@ def main():
 	os.makedirs(BUILD, exist_ok=True)
 	import op_body
 	path = os.path.join(BUILD, "operator.blend")
-	if "--finish-existing" in argv:
+	if "--gear-only" in argv:
+		arm, bodies, made = load_saved_operator(path)
+		old = bpy.data.objects["Gear"]
+		old.data.calc_loop_triangles()
+		before = len(old.data.loop_triangles)
+		old_mesh = old.data
+		bpy.data.objects.remove(old, do_unlink=True)
+		bpy.data.meshes.remove(old_mesh)
+		op_body.bmod.make_materials()
+		gear = op_body.build_gear(arm, bodies[0], None)
+		gear.data.calc_loop_triangles()
+		after = len(gear.data.loop_triangles)
+		print("GEAR TRIANGLES", before, after, flush=True)
+		assert after <= before + 15000
+		op_body.finish_gear(gear, BUILD)
+	elif "--finish-existing" in argv:
 		arm, bodies, made = load_saved_operator(path)
 		op_body.finish(arm, bodies, BUILD)
 	else:
@@ -331,6 +346,7 @@ def main():
 			stick_figure(arm)
 		else:
 			bodies, _gear = op_body.build(arm)
+			op_body.finish_gear(_gear, BUILD)
 			op_body.finish(arm, bodies, BUILD)
 		made = make_actions(arm, only)
 	print("CLIPS", len(made))

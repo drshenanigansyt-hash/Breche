@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://begop8k7alkua"
-path="res://.godot/imported/wall_switch_wall_switch_orm.png-09ee68aa94570b4b0ded4314ed869292.ctex"
+path.s3tc="res://.godot/imported/wall_switch_wall_switch_orm.png-09ee68aa94570b4b0ded4314ed869292.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5b28a62f68efee7fbfdcbeaf51f67889"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/wall_switch_wall_switch_orm.png"
-dest_files=["res://.godot/imported/wall_switch_wall_switch_orm.png-09ee68aa94570b4b0ded4314ed869292.ctex"]
+dest_files=["res://.godot/imported/wall_switch_wall_switch_orm.png-09ee68aa94570b4b0ded4314ed869292.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

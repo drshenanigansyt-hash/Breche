@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8ryx033cflov"
-path="res://.godot/imported/radiator_radiator_albedo.png-7ac851e85db5a777e7f842343d294616.ctex"
+path.s3tc="res://.godot/imported/radiator_radiator_albedo.png-7ac851e85db5a777e7f842343d294616.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0a80e9ae1900a7c3d73b3fee15b5251b"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/radiator_radiator_albedo.png"
-dest_files=["res://.godot/imported/radiator_radiator_albedo.png-7ac851e85db5a777e7f842343d294616.ctex"]
+dest_files=["res://.godot/imported/radiator_radiator_albedo.png-7ac851e85db5a777e7f842343d294616.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdof63k80b8jd"
-path="res://.godot/imported/sink_vanity_sink_vanity_albedo.png-29a4e787af881f8b852328c454dd116e.ctex"
+path.s3tc="res://.godot/imported/sink_vanity_sink_vanity_albedo.png-29a4e787af881f8b852328c454dd116e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "85cbea4da31696344eb2b74fce510336"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/sink_vanity_sink_vanity_albedo.png"
-dest_files=["res://.godot/imported/sink_vanity_sink_vanity_albedo.png-29a4e787af881f8b852328c454dd116e.ctex"]
+dest_files=["res://.godot/imported/sink_vanity_sink_vanity_albedo.png-29a4e787af881f8b852328c454dd116e.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

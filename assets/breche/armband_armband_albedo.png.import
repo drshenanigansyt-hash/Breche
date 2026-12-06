@@ -8,7 +8,7 @@ metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "03b3417bcedb316cad58969de5cd4640"
+"md5": "5ffdb677a2d046a903a50ed20c95d0c9"
 }
 
 [deps]
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/armband_armband_albedo.png-02096187a15ba30e1c
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

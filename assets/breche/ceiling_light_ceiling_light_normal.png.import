@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://caua2dkpjnleq"
-path="res://.godot/imported/ceiling_light_ceiling_light_normal.png-f234ed572d82c766d87416b95e151744.ctex"
+path.s3tc="res://.godot/imported/ceiling_light_ceiling_light_normal.png-f234ed572d82c766d87416b95e151744.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "45a80b9d25c80f61bfe76e1bef83dd53"
@@ -14,17 +15,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/ceiling_light_ceiling_light_normal.png"
-dest_files=["res://.godot/imported/ceiling_light_ceiling_light_normal.png-f234ed572d82c766d87416b95e151744.ctex"]
+dest_files=["res://.godot/imported/ceiling_light_ceiling_light_normal.png-f234ed572d82c766d87416b95e151744.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

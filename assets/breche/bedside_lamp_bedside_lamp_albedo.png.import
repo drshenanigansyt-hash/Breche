@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://lou5b1n0cbam"
-path="res://.godot/imported/bedside_lamp_bedside_lamp_albedo.png-3ebf85968afb0c8ca3ddaa30250ef29a.ctex"
+path.s3tc="res://.godot/imported/bedside_lamp_bedside_lamp_albedo.png-3ebf85968afb0c8ca3ddaa30250ef29a.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b36d941ef42257d47750472334d8864c"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/bedside_lamp_bedside_lamp_albedo.png"
-dest_files=["res://.godot/imported/bedside_lamp_bedside_lamp_albedo.png-3ebf85968afb0c8ca3ddaa30250ef29a.ctex"]
+dest_files=["res://.godot/imported/bedside_lamp_bedside_lamp_albedo.png-3ebf85968afb0c8ca3ddaa30250ef29a.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

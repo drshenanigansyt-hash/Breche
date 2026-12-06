@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://20av6lyevj00"
-path="res://.godot/imported/wall_outlet_wall_outlet_albedo.png-999286e11b9822e398906863ae75986b.ctex"
+path.s3tc="res://.godot/imported/wall_outlet_wall_outlet_albedo.png-999286e11b9822e398906863ae75986b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "86dbc0c464b8d65b18f39914264d3b04"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/wall_outlet_wall_outlet_albedo.png"
-dest_files=["res://.godot/imported/wall_outlet_wall_outlet_albedo.png-999286e11b9822e398906863ae75986b.ctex"]
+dest_files=["res://.godot/imported/wall_outlet_wall_outlet_albedo.png-999286e11b9822e398906863ae75986b.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

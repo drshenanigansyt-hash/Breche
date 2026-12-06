@@ -835,8 +835,15 @@ def helmet(c, root):
 	rails = Mesh()
 	for s in (-1, 1):
 		rails.box((0.008, 0.09, 0.014), (s * 0.113, 0.0, 0.032), (0, s * -18, 0))
+		for i in range(5):
+			rails.box((0.009, 0.006, 0.018), (s * 0.117, (i - 2) * 0.017, 0.032))
+		Mesh().sphere(0.032, (s * 0.108, -0.015, -0.029), 14, (0.50, 1.06, 1.26)).build("EarCup", g["polymer"], c, root)
+		Mesh().tube([(s * 0.103, 0.046, -0.003), (s * 0.085, 0.059, -0.055),
+					 (s * 0.046, 0.055, -0.098), (0, 0.055, -0.103)], 0.0045, 6).build("ChinWeb", g["webbing"], c, root)
 	rails.build("Rails", g["polymer"], c, root, 0.002, 1)
 	mount = Mesh()
+	for s in (-1, 1):
+		mount.box((0.008, 0.012, 0.047), (s * 0.020, 0.123, 0.038), (-25, s * 12, 0))
 	mount.box((0.04, 0.014, 0.032), (0, 0.128, 0.045), (-25, 0, 0))
 	mount.box((0.022, 0.02, 0.012), (0, 0.137, 0.03))
 	mount.build("NVGMount", g["polymer"], c, root, 0.002, 1)
@@ -859,7 +866,8 @@ def vest(c, root):
 	"""Plate carrier around the torso; front toward +Y. Outer size about 0.41 x 0.4 x 0.43."""
 	g = G
 	body = Mesh()
-	body.box((0.31, 0.05, 0.33), (0, 0.125, 0.0))
+	body.prism([(-0.15, -0.15), (-0.12, -0.166), (0.12, -0.166), (0.15, -0.15),
+				(0.155, 0.082), (0.105, 0.162), (-0.105, 0.162), (-0.155, 0.082)], 0.05, (0, 0.125, 0))
 	body.box((0.31, 0.05, 0.35), (0, -0.13, 0.01))
 	for s in (-1, 1):
 		body.box((0.05, 0.24, 0.17), (s * 0.165, 0, -0.07))
@@ -867,6 +875,12 @@ def vest(c, root):
 	body.build("Carrier", g["main"], c, root, 0.012, 2)
 	Mesh().box((0.27, 0.026, 0.22), (0, 0.16, 0.03)).build("PlatePocket", g["accent"], c, root, 0.008, 2)
 	molle = Mesh()
+	for s in (-1, 1):
+		for z in (-0.12, -0.075, -0.03):
+			molle.box((0.007, 0.21, 0.022), (s * 0.192, 0, z))
+		for x in (0.04, 0.095):
+			for i in range(6):
+				molle.box((0.003, 0.004, 0.008), (s*x, 0.179, -0.06 + 0.025*i))
 	for z in (-0.06, -0.035, -0.01, 0.015, 0.04, 0.065):
 		molle.box((0.27, 0.006, 0.011), (0, 0.175, z))
 	for z in (-0.06, -0.025, 0.01):
@@ -879,6 +893,9 @@ def vest(c, root):
 	flaps = Mesh()
 	for x in (-0.085, 0.0, 0.085):
 		flaps.box((0.074, 0.05, 0.02), (x, 0.196, -0.052))
+		flaps.box((0.054, 0.008, 0.038), (x, 0.218, -0.070), (-8, 0, 0))
+		m = Mesh().box((0.073, 0.007, 0.009), (x, 0.218, -0.115))
+		m.build("Keeper", g["webbing"], c, root, 0.002, 1)
 	flaps.build("Flaps", g["main"], c, root, 0.004, 1)
 	buckles = Mesh()
 	for x in (-0.085, 0.0, 0.085):
@@ -896,6 +913,8 @@ def vest(c, root):
 
 def pouch(c, root):
 	g = G
+	Mesh().tube([(-0.036, 0.028, 0.040), (-0.031, 0.032, 0.027), (0.031, 0.032, 0.027),
+				 (0.036, 0.028, 0.040)], 0.002, 6).build("FlapBinding", g["webbing"], c, root)
 	Mesh().box((0.085, 0.055, 0.1), (0, 0, -0.005)).build("Body", g["main"], c, root, 0.008, 2)
 	Mesh().box((0.09, 0.06, 0.022), (0, 0.001, 0.046)).build("Flap", g["main"], c, root, 0.005, 1)
 	Mesh().box((0.022, 0.006, 0.02), (0, 0.031, 0.036)).build("Buckle", g["plastic"], c, root, 0.002, 1)
@@ -909,6 +928,10 @@ def backpack(c, root):
 	Mesh().box((0.2, 0.04, 0.17), (0, -0.075, -0.06)).build("FrontPocket", g["main"], c, root, 0.015, 2)
 	straps = Mesh()
 	for x in (-0.09, 0.09):
+		straps.tube([(x, 0.017, 0.155), (x, 0.063, 0.14), (x, 0.073, 0.065),
+					 (x * 1.26, 0.068, -0.071), (x * 1.3, 0.045, -0.128)], 0.011, 8)
+		for z in (-0.078, 0.085):
+			straps.box((0.014, 0.12, 0.019), (x / 0.09 * 0.14, 0, z), (9, 0, 0))
 		straps.box((0.03, 0.135, 0.012), (x, 0, 0.13))
 		straps.box((0.03, 0.135, 0.012), (x, 0, -0.12))
 	for z in (-0.02, 0.05):
@@ -925,6 +948,9 @@ def backpack(c, root):
 
 def kneepad(c, root):
 	g = G
+	for z in (-0.022, 0.021):
+		Mesh().tube([(-0.041, 0.019, z), (-0.028, 0.026, z+0.006), (0.028, 0.026, z+0.006),
+					 (0.041, 0.019, z)], 0.003, 6).build("CapRib", g["rubber"], c, root)
 	Mesh().sphere(0.055, (0, 0.005, 0), 20, (1, 0.45, 1.1)).build("Cap", g["polymer"], c, root)
 	Mesh().box((0.06, 0.006, 0.025), (0, 0.03, 0.0)).build("Logo", g["main"], c, root, 0.002, 1)
 	straps = Mesh()
@@ -944,7 +970,8 @@ def boot(c, root):
 	sole.build("Sole", g["sole"], c, root, 0.006, 1)
 	lugs = Mesh()
 	for i in range(9):
-		lugs.box((0.1, 0.012, 0.006), (0, -0.12 + i * 0.03, -0.057))
+		for s in (-1, 1):
+			lugs.box((0.047, 0.015, 0.007), (s * 0.031, -0.12 + i * 0.03, -0.057), (0, 0, s * 19))
 	lugs.build("Lugs", g["sole"], c, root, 0.0015, 1)
 	Mesh().box((0.11, 0.05, 0.03), (0, 0.11, -0.012)).build("ToeCap", g["rubber"], c, root, 0.01, 2)
 
@@ -956,13 +983,17 @@ def boot(c, root):
 	laces = Mesh()
 	for i in range(6):
 		y = 0.045 - i * 0.014
-		laces.box((0.05, 0.004, 0.004), (0, y, instep(y) + 0.002), (0, 0, 25 if i % 2 else -25))
+		for s in (-1, 1):
+			laces.tube([(s * 0.028, y, instep(y)), (0, y-0.005, instep(y-0.005)+0.004),
+						(-s * 0.028, y-0.011, instep(y-0.011))], 0.0022, 6)
 	laces.build("Laces", g["webbing"], c, root)
 	Mesh().box((0.03, 0.01, 0.025), (0, -0.135, 0.11)).build("PullTab", g["webbing"], c, root, 0.002, 1)
 
 
 def armband(c, root):
 	g = G
+	for z in (-0.010, 0.010):
+		Mesh().torus(0.065, 0.002, (0, 0, z), seg=32, ring=5, sq=3.2).build("Binding", g["webbing"], c, root)
 	Mesh().torus(0.064, 0.009, (0, 0, 0), seg=32, ring=8, sq=3.2).build("Band", g["accent"], c, root)
 	Mesh().box((0.04, 0.006, 0.035), (0, 0.072, 0)).build("Patch", g["main"], c, root, 0.002, 1)
 
@@ -1087,6 +1118,9 @@ def main():
 	os.makedirs(OUT, exist_ok=True)
 	os.makedirs(BUILD, exist_ok=True)
 	basename = "breche_tints" if tints_only else "breche_models"
+	if "--operator-kit" in argv:
+		basename = "operator_kit"
+		want = ["helmet", "vest", "backpack", "pouch", "kneepad", "boot", "armband"]
 	blend_path = os.path.join(BUILD, basename + ".blend")
 	if "--reexport" in argv:
 		bpy.ops.wm.open_mainfile(filepath=blend_path)

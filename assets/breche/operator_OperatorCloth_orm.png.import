@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dq1d42im3q8lk"
-path="res://.godot/imported/operator_OperatorCloth_orm.png-94e3a82f43ae114355abeaa883e57e00.ctex"
+path.s3tc="res://.godot/imported/operator_OperatorCloth_orm.png-94e3a82f43ae114355abeaa883e57e00.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "22a5a81c1b5dd5efb31f2028ec976722"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/operator_OperatorCloth_orm.png"
-dest_files=["res://.godot/imported/operator_OperatorCloth_orm.png-94e3a82f43ae114355abeaa883e57e00.ctex"]
+dest_files=["res://.godot/imported/operator_OperatorCloth_orm.png-94e3a82f43ae114355abeaa883e57e00.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

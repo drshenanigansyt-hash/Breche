@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bf3xwi3rkmpaa"
-path="res://.godot/imported/toilet_toilet_orm.png-788fd6d29e38039c528316a13e6b13e9.ctex"
+path.s3tc="res://.godot/imported/toilet_toilet_orm.png-788fd6d29e38039c528316a13e6b13e9.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "aa1576b3bdfac126de2006f2363d0fa5"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/toilet_toilet_orm.png"
-dest_files=["res://.godot/imported/toilet_toilet_orm.png-788fd6d29e38039c528316a13e6b13e9.ctex"]
+dest_files=["res://.godot/imported/toilet_toilet_orm.png-788fd6d29e38039c528316a13e6b13e9.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

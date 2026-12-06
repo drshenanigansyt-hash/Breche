@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cbi5jb0uyp20"
-path="res://.godot/imported/curtains_curtains_albedo.png-eb0bc1f378c9b7a8ace398d629e9b209.ctex"
+path.s3tc="res://.godot/imported/curtains_curtains_albedo.png-eb0bc1f378c9b7a8ace398d629e9b209.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "95c0bc809b3bdb28df4d45048c9cb0c4"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/curtains_curtains_albedo.png"
-dest_files=["res://.godot/imported/curtains_curtains_albedo.png-eb0bc1f378c9b7a8ace398d629e9b209.ctex"]
+dest_files=["res://.godot/imported/curtains_curtains_albedo.png-eb0bc1f378c9b7a8ace398d629e9b209.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

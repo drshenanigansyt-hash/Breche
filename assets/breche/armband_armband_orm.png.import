@@ -8,7 +8,7 @@ metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "51456aad551dd53eb9b6ec8ac935da0f"
+"md5": "96b58f51f28d791a28a55ad63214ef81"
 }
 
 [deps]
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/armband_armband_orm.png-8bab215175890118f923a
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

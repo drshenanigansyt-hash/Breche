@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8dxyncnkibn4"
-path="res://.godot/imported/bathtub_bathtub_albedo.png-5daf7c61e983e8b737993045d7c81747.ctex"
+path.s3tc="res://.godot/imported/bathtub_bathtub_albedo.png-5daf7c61e983e8b737993045d7c81747.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b17bcc6862cc96a919422219b2cd786a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/bathtub_bathtub_albedo.png"
-dest_files=["res://.godot/imported/bathtub_bathtub_albedo.png-5daf7c61e983e8b737993045d7c81747.ctex"]
+dest_files=["res://.godot/imported/bathtub_bathtub_albedo.png-5daf7c61e983e8b737993045d7c81747.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

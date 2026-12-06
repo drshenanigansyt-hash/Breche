@@ -141,7 +141,10 @@ def glove(c, root, side):
 		ln = (0.9, 1.0, 0.96, 0.82)[i]
 		fingers.torus(0.024 * ln, 0.0095, (x, 0.092, 0.022), (0, 90, 0), 12, 8, arc=0.7)
 	fingers.build("Fingers", g["glove"], c, root)
-	Mesh().box((0.08, 0.026, 0.016), (0, 0.088, -0.022)).build("Knuckles", g["polymer"], c, root, 0.005, 1)
+	knuckles = Mesh()
+	for i in range(4):
+		knuckles.sphere(0.0105, (sx*(0.03-i*0.02), 0.087-i*0.0016, -0.022), 10, (0.91, 1.24, 0.77))
+	knuckles.build("Knuckles", g["polymer"], c, root)
 	thumb = Mesh().tube([(sx * 0.04, 0.02, 0.0), (sx * 0.05, 0.06, 0.02), (sx * 0.03, 0.085, 0.04)], 0.012, 8)
 	thumb.build("Thumb", g["glove"], c, root)
 	Mesh().cyl(0.042, 0.06, (0, -0.012, 0.0), (90, 0, 0), segs=16).build("Cuff", g["glove"], c, root, 0.004, 1)
@@ -152,6 +155,7 @@ def belt(c, root):
 	g = G
 	Mesh().torus(0.15, 0.018, (0, 0, 0), seg=40, ring=6, sq=2.2, scale=(1.08, 0.8, 1)).build("Belt", g["webbing"], c, root)
 	Mesh().box((0.055, 0.014, 0.04), (0, 0.128, 0)).build("Buckle", g["plastic"], c, root, 0.003, 1)
+	Mesh().box((0.035, 0.006, 0.019), (0, 0.137, 0)).build("Latch", g["gunmetal2"], c, root, 0.003, 2)
 
 
 def collar(c, root):
@@ -160,6 +164,8 @@ def collar(c, root):
 
 def thigh_pocket(c, root):
 	g = G
+	for y in (-0.044, 0.044):
+		Mesh().box((0.006, 0.011, 0.09), (-0.015, y, -0.009)).build("PocketWelt", g["webbing"], c, root, 0.002, 1)
 	Mesh().box((0.03, 0.12, 0.14), (0, 0, 0)).build("Pocket", g["main"], c, root, 0.008, 2)
 	Mesh().box((0.034, 0.124, 0.03), (0.001, 0, 0.058)).build("PocketFlap", g["main"], c, root, 0.005, 1)
 
@@ -167,16 +173,22 @@ def thigh_pocket(c, root):
 def elbow_pad(c, root):
 	"""Pad seen along its Z axis (normal), long along Y (the arm)."""
 	Mesh().sphere(0.04, (0, 0, 0), 14, (1, 1.15, 0.5)).build("ElbowPad", G["polymer"], c, root)
+	for y in (-0.018, 0.018):
+		Mesh().tube([(-0.027, y, 0.01), (0, y, 0.020), (0.027, y, 0.01)], 0.0025, 6).build("PadRib", G["rubber"], c, root)
 
 
 def holster(c, root):
 	g = G
+	Mesh().tube([(0.020, -0.032, 0.065), (0.022, -0.032, -0.047), (0.022, -0.020, -0.069),
+				 (0.021, 0.020, -0.069)], 0.003, 6).build("ShellRim", g["rubber"], c, root)
 	Mesh().box((0.04, 0.09, 0.17), (0, 0, 0)).build("Holster", g["polymer"], c, root, 0.008, 2)
 	Mesh().box((0.03, 0.035, 0.07), (0, 0.03, 0.11), (20, 0, 0)).build("PistolGrip", g["gunmetal"], c, root, 0.006, 1)
 	Mesh().box((0.06, 0.004, 0.25), (-0.022, 0, 0.0)).build("LegStrap", g["webbing"], c, root)
 
 
 def shoulder_patch(c, root):
+	Mesh().tube([(0.002, -0.019, 0.019), (0.002, 0.019, 0.019), (0.002, 0.019, -0.014),
+				 (0.002, 0, -0.022), (0.002, -0.019, -0.014), (0.002, -0.019, 0.019)], 0.002, 6).build("PatchEdge", G["webbing"], c, root)
 	Mesh().box((0.004, 0.045, 0.05), (0, 0, 0)).build("Patch", G["accent"], c, root, 0.002, 1)
 
 
@@ -330,6 +342,7 @@ def build_gear(arm, body, mats):
 				else:
 					d[groups[policy]] = 1.0
 			bpy.data.meshes.remove(pm)
+	bmesh.ops.triangulate(bm, faces=[face for face in bm.faces if len(face.verts) > 4])
 	bm.to_mesh(me)
 	bm.free()
 	obj.parent = arm
@@ -440,6 +453,44 @@ def finish(arm, bodies, build_dir):
 		baked.name = name
 	assert skin_signature(arm) == before, "Operator skinning or topology changed"
 	print("SKIN VERIFIED", *(body.name for body in bodies), flush=True)
+
+
+def finish_gear(gear, build_dir):
+	"""Bake the assembled kit on a rest-space copy, retaining the original weights."""
+	import gunkit as gk
+
+	bmod.register_finishes()
+	collection = bpy.data.collections.new("OperatorGear")
+	bpy.context.scene.collection.children.link(collection)
+	copy = bpy.data.objects.new("GearBake", gear.data.copy())
+	collection.objects.link(copy)
+	visor = G["visor"]
+	for slot in copy.material_slots:
+		if slot.material == visor:
+			slot.material = G["polymer"]
+	bpy.context.view_layer.update()
+	gk.bake_gun(collection, None, 2048, os.path.join(build_dir, "operator_textures"), preserve_objects=True, samples=16)
+	assert len(copy.data.loops) == len(gear.data.loops)
+	coords = array("f", [0.0]) * (len(copy.data.loops) * 2)
+	copy.data.uv_layers.active.uv.foreach_get("vector", coords)
+	uv = gear.data.uv_layers.new(name="KitUV")
+	uv.uv.foreach_set("vector", coords)
+	gear.data.uv_layers.active = uv
+	uv.active_render = True
+	for index, slot in enumerate(gear.material_slots):
+		if slot.material == visor:
+			continue
+		source = slot.material
+		material = copy.material_slots[index].material
+		if source.name in bmod.TEAM_TINTS:
+			name = source.name
+			source.name = name + "_GearSource"
+			material.name = name
+		slot.material = material
+	mesh = copy.data
+	bpy.data.objects.remove(copy, do_unlink=True)
+	bpy.data.meshes.remove(mesh)
+	bpy.data.collections.remove(collection)
 
 
 def export(arm, path):

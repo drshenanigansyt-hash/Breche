@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://x1o67rn4tpwt"
-path="res://.godot/imported/vm_sleeve_vm_sleeve_orm.png-d0202540da5f92725c32c68a7720e489.ctex"
+path.s3tc="res://.godot/imported/vm_sleeve_vm_sleeve_orm.png-d0202540da5f92725c32c68a7720e489.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "25c214506ed80920096c81a865d586e0"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/breche/vm_sleeve_vm_sleeve_orm.png"
-dest_files=["res://.godot/imported/vm_sleeve_vm_sleeve_orm.png-d0202540da5f92725c32c68a7720e489.ctex"]
+dest_files=["res://.godot/imported/vm_sleeve_vm_sleeve_orm.png-d0202540da5f92725c32c68a7720e489.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
