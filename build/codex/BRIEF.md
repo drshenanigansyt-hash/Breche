@@ -151,9 +151,9 @@ Les `.glb` d'équipement séparés (`helmet.glb`, etc.) ne sont plus chargés pa
 
 **Journal.** Note dans `JOURNAL.md`, section « Lot 2 », ce qui a changé et les `.glb` réexportés. Ajoute aussi une ligne « Retour de Claude » qui liste ce que ta reprise a changé hors modélisation, en renvoyant aux commits `0e1c367` et `cfbeafd`.
 
-### Lot 2 : retours de la session principale (06/12, priorité basse)
+### Lot 2 : retours de la session principale (06/12, à faire maintenant)
 
 1. **Semelles des bottes :** les crampons en chevrons sont beaucoup trop profonds. De profil, ils ressemblent à des dents de scie ou à des chenilles (`build/screens/models_operator_pistol.png`, accroupi). Rends les crampons moins hauts.
 2. **Poches de cuisse :** elles pendent à quelques centimètres de l'extérieur des cuisses et semblent flotter (`models_operator_front.png` et `_pistol.png`). Rapproche-les, ou attache-les visiblement à la jambe par des sangles.
 
-Mêmes contraintes que le lot 2. Note le résultat dans le journal.
+Mêmes contraintes que le lot 2 : modélisation seulement (`tools/blender/`, `assets/breche/*.glb`, `build/blender/`, `build/codex/`) ; squelette, poids et 42 clips inchangés ; ni scripts du jeu, ni tests Godot, ni commit. Note le résultat dans `JOURNAL.md`, section Lot 2, avec la liste des `.glb` réexportés.

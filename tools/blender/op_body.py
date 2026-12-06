@@ -210,8 +210,8 @@ def gear_pieces(arm):
 		up = rest["upper_arm_" + side]
 		elbow = rest["forearm_" + side].translation
 		pieces.append((elbow_pad, frame_from(up.col[1].xyz, V(0, -1, 0), elbow + V(0, -0.035, 0.0)), ("upper_arm_" + side, "forearm_" + side)))
-	pieces.append((thigh_pocket, Matrix.Translation((-0.185, 0.005, 0.72)), ("thigh_l",)))
-	pieces.append((holster, Matrix.Translation((0.19, 0.0, 0.66)) @ Matrix.Rotation(math.radians(4), 4, "Y"), "thigh_r"))
+	pieces.append((thigh_pocket, Matrix.Translation((-0.178, 0.005, 0.72)) @ Matrix.Rotation(math.radians(-10), 4, "Y"), ("thigh_l",)))
+	pieces.append((holster, Matrix.Translation((0.176, 0.0, 0.66)) @ Matrix.Rotation(math.radians(8), 4, "Y"), "thigh_r"))
 	# Armband on the left upper arm: ring axis along the arm, patch on the outer side.
 	arm_l = rest["upper_arm_l"].col[1].xyz.normalized()
 	out_l = V(0, 1, 0).cross(arm_l).normalized()

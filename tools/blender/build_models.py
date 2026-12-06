@@ -959,6 +959,18 @@ def kneepad(c, root):
 	straps.build("Straps", g["webbing"], c, root, 0.003, 1)
 
 
+def sole_flex_cuts(mesh):
+	"""Cut across each tread row so the rubber can follow the flexing foot."""
+	bm = bmesh.new()
+	bm.from_mesh(mesh)
+	for row in range(9):
+		y = -0.12 + row * 0.03
+		bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:],
+							   dist=1e-6, plane_co=(0, y, 0), plane_no=(0, 1, 0))
+	bm.to_mesh(mesh)
+	bm.free()
+
+
 def boot(c, root):
 	"""Combat boot, toe toward +Y, shaft above the ankle. About 0.12 x 0.28 x 0.17."""
 	g = G
@@ -966,13 +978,23 @@ def boot(c, root):
 	Mesh().prism(prof, 0.105, rot=(0, 0, 90)).build("Upper", g["leather"], c, root, 0.012, 2)
 	Mesh().prism([(-0.135, 0.1), (-0.025, 0.093), (-0.028, 0.108), (-0.075, 0.115), (-0.128, 0.108)], 0.11, rot=(0, 0, 90)).build("Collar", g["webbing"], c, root, 0.004, 1)
 	sole = Mesh()
-	sole.box((0.115, 0.275, 0.022), (0, -0.002, -0.044))
-	sole.build("Sole", g["sole"], c, root, 0.006, 1)
+	sole.box((0.115, 0.275, 0.026), (0, -0.002, -0.046))
+	outsole = sole.build("Sole", g["sole"], c, root, 0.006, 1)
+	evaluated = outsole.evaluated_get(bpy.context.evaluated_depsgraph_get())
+	flex_mesh = bpy.data.meshes.new_from_object(evaluated)
+	base_mesh = outsole.data
+	outsole.modifiers.clear()
+	outsole.data = flex_mesh
+	bpy.data.meshes.remove(base_mesh)
+	sole_flex_cuts(flex_mesh)
+	# Overlap the leather upper when the toe flexes independently of the heel.
+	for vertex in flex_mesh.vertices:
+		vertex.co.z += 0.012 * (vertex.co.z + 0.059) / 0.026
 	lugs = Mesh()
 	for i in range(9):
 		for s in (-1, 1):
-			lugs.box((0.047, 0.015, 0.007), (s * 0.031, -0.12 + i * 0.03, -0.057), (0, 0, s * 19))
-	lugs.build("Lugs", g["sole"], c, root, 0.0015, 1)
+			lugs.box((0.047, 0.015, 0.0028), (s * 0.027, -0.12 + i * 0.03, -0.0591), (0, 0, s * 19))
+	lugs.build("Lugs", g["sole"], c, root, 0.0006, 1)
 	Mesh().box((0.11, 0.05, 0.03), (0, 0.11, -0.012)).build("ToeCap", g["rubber"], c, root, 0.01, 2)
 
 	def instep(y):
