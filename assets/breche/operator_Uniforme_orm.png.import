@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dq1d42im3q8lk"
-path.s3tc="res://.godot/imported/operator_OperatorCloth_orm.png-94e3a82f43ae114355abeaa883e57e00.s3tc.ctex"
+uid="uid://c6rvgdkqytgkx"
+path.s3tc="res://.godot/imported/operator_Uniforme_orm.png-06ff7c31d6be75d9d0a184786a4f23fb.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "22a5a81c1b5dd5efb31f2028ec976722"
+"md5": "b80c08a2c38943195c78160a21ef4302"
 }
 
 [deps]
 
-source_file="res://assets/breche/operator_OperatorCloth_orm.png"
-dest_files=["res://.godot/imported/operator_OperatorCloth_orm.png-94e3a82f43ae114355abeaa883e57e00.s3tc.ctex"]
+source_file="res://assets/breche/operator_Uniforme_orm.png"
+dest_files=["res://.godot/imported/operator_Uniforme_orm.png-06ff7c31d6be75d9d0a184786a4f23fb.s3tc.ctex"]
 
 [params]
 

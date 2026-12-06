@@ -157,3 +157,140 @@ Les `.glb` d'équipement séparés (`helmet.glb`, etc.) ne sont plus chargés pa
 2. **Poches de cuisse :** elles pendent à quelques centimètres de l'extérieur des cuisses et semblent flotter (`models_operator_front.png` et `_pistol.png`). Rapproche-les, ou attache-les visiblement à la jambe par des sangles.
 
 Mêmes contraintes que le lot 2 : modélisation seulement (`tools/blender/`, `assets/breche/*.glb`, `build/blender/`, `build/codex/`) ; squelette, poids et 42 clips inchangés ; ni scripts du jeu, ni tests Godot, ni commit. Note le résultat dans `JOURNAL.md`, section Lot 2, avec la liste des `.glb` réexportés.
+
+---
+
+## Lot 3 : passe qualité de l'équipement (06/12)
+
+L'équipement de l'opérateur reste en retrait des armes et du drone de démonstration (`build/blender/breche_drone_hd.png`) : gilet, poches et sac ont encore l'air de boîtes, et la combinaison ressemble à du plastique. **Ce rendu du drone est la barre de qualité.** Tu n'es plus tenu de décorer les formes de `gear_pieces` : tu peux les reconstruire.
+
+### Méthode attendue
+1. **Haute définition puis cuisson.** Modélise une version détaillée de chaque pièce :
+   - coutures, surpiqûres, sangles et bandes d'attache tissées ;
+   - rembourrages, plis du tissu, bords roulés, boucles et attaches.
+   Utilise subdivision, sculpture, déplacement ou nœuds de géométrie. Cuis ensuite cette version sur la version de jeu avec une cage :
+   - normale ;
+   - occlusion dans l'ORM ;
+   - usure par courbure dans l'albédo, en gris neutre pour les zones Tint.
+2. **Silhouettes de tissu.** Des poches aux coins arrondis et gonflés, des rabats qui débordent, un gilet qui épouse le torse, des bretelles rembourrées. Plus aucun pavé à arêtes vives sur les pièces en tissu.
+3. **Design original** : un équipement tactique crédible, sans reprendre celui d'un jeu existant, ni logo ni marque.
+
+### Priorités, dans l'ordre
+1. Gilet porte-plaques et poches de poitrine.
+2. Sac à dos.
+3. Ceinture, poche de cuisse et étui.
+4. Tissu de la combinaison (`Body_M`, `Body_F`) :
+   - coutures, plis aux articulations et trame, cuits en normale et ORM ;
+   - un dépliage UV est permis ;
+   - positions des sommets et poids inchangés.
+5. Casque, gants, genouillères et bottes.
+
+### À garder tel quel
+- Le squelette : les 22 os, leurs noms, la pose de repos et les matrices de liaison.
+- Les 42 clips.
+- Les noms des nœuds `Gear`, `Body_M` et `Body_F`.
+- La géométrie et les poids des deux corps.
+- Les attaches de chaque pièce à ses os, selon les repères et les règles de pondération de `gear_pieces`. Une nouvelle géométrie reçoit des poids qui suivent ces règles.
+- Les noms des matériaux. Albédo des zones `Tint_Main`, `Tint_Accent` et `Tint_Suit` en gris neutre, chroma ≤ 0,06 : le jeu le teinte (lignes `TINT` du test `models`).
+- `fp_arms.glb` : pas dans ce lot.
+
+### Budgets
+- `Gear` : 35 000 triangles au plus, contre 19 188 aujourd'hui.
+- Atlas : jusqu'à 4096 px si la normale l'exige.
+- `operator.glb` : 35 Mo au plus, contre 21,8 Mo aujourd'hui.
+- Les GLB d'équipement séparés (`helmet.glb`, `vest.glb`…) ne sont plus chargés par le jeu. Les réexporter est facultatif.
+
+### Aperçus aux couleurs du jeu
+Teins les rendus comme le fait `Assets.tint` : la carte grise est mise à l'échelle pour que sa moyenne égale la couleur.
+- `Tint_Suit` porte la couleur du camp :
+  - attaque : (0,45, 0,42, 0,32) ;
+  - défense : (0,2, 0,25, 0,34).
+- `Tint_Main` : la couleur du camp assombrie de 45 %.
+- `Tint_Accent` : la couleur de l'opérateur, par exemple (0,95, 0,45, 0,1) ou (0,2, 0,8, 0,95).
+- Rugosité : 0,8 pour Main, 0,6 pour Accent, 0,9 pour Suit.
+
+La planche `build/blender/lot3_before_after.png` montre :
+- l'avant et l'après, de face, de dos et de profil ;
+- les poses sprint, accroupi, à genou et visée ;
+- des gros plans du gilet, du sac et de la ceinture.
+
+### Vérification et journal
+- Compare avec la révision `e9582e0`, comme `lot2_fit_verify.py` : os, matrices de liaison, positions et poids des corps, et 42 clips identiques.
+- Compte les triangles de chaque partie et mesure la chroma des zones Tint.
+- Vérifie qu'aucune pièce ne traverse le corps dans les poses.
+- Section « Lot 3 » du journal :
+  - ce qui a changé ;
+  - les chiffres ;
+  - les images ;
+  - la liste des GLB réexportés ;
+  - une ligne « Retour de Claude » vide.
+- Ni scripts du jeu, ni tests, ni Godot, ni commit, ni push.
+
+---
+
+## Lot 4 : six personnages distincts, visages, panneau de couleur (06/12)
+
+Demande de l'utilisateur : un panneau de couleur d'opérateur plus grand sur le gilet, des visages et des opérateurs qui soient de vrais personnages différents. Tous les personnages sont **originaux** : aucun visage de personne réelle, aucun personnage, tenue ou logo d'un jeu existant.
+
+### Les personnages
+Ce sont des pistes, garde l'esprit. Les identifiants sont ceux de `scripts/data/catalog.gd`.
+
+| id | camp | couleur | corps | rôle et silhouette |
+|---|---|---|---|---|
+| `torche` | attaque | orange | M | Spécialiste de l'ouverture lourde à la lance thermique. Écran facial de soudeur relevé sur le casque, manchettes et tablier en cuir épais, gros gants, réservoir compact sur le dos. Visage marqué, la quarantaine, barbe courte. |
+| `radar` | attaque | cyan | F | Éclaireuse rapide (armure 1, vitesse 3). Équipement léger : harnais de poitrine sans plaques, casque léger ou casquette avec casque audio et micro, petit sac de transmission à antenne souple. Visage jeune, cheveux attachés. |
+| `rempart` | défense | jaune | M | Ingénieur blindé (armure 3, vitesse 1). Le plus massif : épaulières, col et protège-bas-ventre, plaques épaisses, casque lourd à visière, ceinture à outils. Visage large, plus âgé, moustache, cheveux ras. |
+| `grelot` | défense | rouge | F | Piégeuse aux fils d'alarme. Équipement moyen, bobines de fil et petites clochettes à la ceinture, bonnet ou capuche courte au lieu du casque, pinces et outils fins. Visage trentaine, tresse. |
+| `recrue` | les deux | gris | M ou F | Le kit standard actuel (lot 3), sert aux deux camps. Deux visages, `Head_recrue_m` et `Head_recrue_f`, avec le même équipement. |
+
+Chacun doit se reconnaître à sa silhouette seule, en ombre chinoise, à 15 m.
+
+### Panneau de couleur
+Chaque opérateur porte une zone `Tint_Accent` bien visible :
+- sur la poitrine, de 20 × 15 cm environ, ou l'équivalent sur le casque et les épaules ;
+- plus le brassard.
+Vérifie qu'on le lit à 15 m (comme `lecture.png`).
+
+### Contrat avec le jeu, dans `operator.glb`
+- **Inchangés :**
+  - le squelette : 22 os, noms, pose de repos, matrices de liaison ;
+  - les 42 clips ;
+  - les nœuds `Body_M` et `Body_F` : leur géométrie et leurs poids, sauf la tête.
+- **Tête des corps :** tu peux retirer la tête mannequin des deux corps, au-dessus du col. Le cou, le col et tout le reste gardent leurs sommets et leurs poids.
+- **Nouveaux maillages, tous liés au même `Skeleton3D` :**
+  - `Gear_<id>` pour `torche`, `radar`, `rempart`, `grelot` et `recrue` ;
+  - `Head_<id>` pour `torche`, `radar`, `rempart` et `grelot`, plus `Head_recrue_m` et `Head_recrue_f`.
+  - La tête, avec cheveux et coiffe portée, suit les os de la tête et du cou. Le couvre-chef peut aller dans `Gear_<id>`.
+- **Le maillage `Gear` d'aujourd'hui disparaît :** il devient `Gear_recrue`, avec le grand panneau.
+- **Matériaux :**
+  - `Tint_Main`, `Tint_Accent` et `Tint_Suit` gardent leurs noms et un albédo gris neutre, chroma ≤ 0,06 ;
+  - peau, cheveux, yeux et cuir ont leurs propres matériaux, non teintés, par exemple `Skin_<id>` et `Hair_<id>`.
+- **Fiche pour le jeu :** écris `build/codex/operators.json`. Pour chaque id, donne :
+  - le corps (`M` ou `F` ; pour `recrue`, les deux) ;
+  - les noms des maillages ;
+  - une description d'une phrase.
+
+### Budgets
+- Par opérateur : `Gear_<id>` ≤ 35 000 triangles, `Head_<id>` ≤ 8 000 avec les cheveux.
+- Partage les textures : un atlas commun pour les pièces communes (poches, boucles, sangles), un atlas des têtes.
+- `operator.glb` reste sous 45 Mo (GitHub avertit au-delà de 50).
+
+### Ordre de travail et livraison
+1. Travaille dans `build/blender/lot4/` et exporte d'abord ton GLB là.
+2. **Ne remplace `assets/breche/operator.glb` qu'à la fin, après toutes les vérifications.** Juste avant, lance `git status --porcelain assets/breche/operator.glb`. S'il n'est pas vide, la session principale n'a pas encore commité le lot 3 : attends en vérifiant toutes les minutes, 40 min au plus. Si ça ne se libère pas, laisse le GLB dans `build/blender/lot4/` et note-le dans le journal.
+3. Planches aux couleurs du jeu (voir le lot 3 pour la teinte) :
+   - `build/blender/lot4_lineup.png` : les six, de face et de dos ;
+   - `build/blender/lot4_faces.png` : les six visages en gros plan, casque porté et tête nue si possible ;
+   - `build/blender/lot4_silhouettes.png` : les ombres chinoises.
+4. Vérifie :
+   - squelette, clips, corps (hors tête) et poids, comparés à `e9582e0` ;
+   - triangles par maillage ;
+   - chroma des zones Tint ;
+   - aucune traversée en sprint, accroupi, à genou et en visée, pour chaque opérateur.
+5. Section « Lot 4 » du journal :
+   - ce qui a changé ;
+   - les chiffres ;
+   - les images ;
+   - le GLB livré, et où il se trouve ;
+   - une ligne « Retour de Claude » vide.
+6. Ni scripts du jeu, ni Godot, ni commit, ni push.

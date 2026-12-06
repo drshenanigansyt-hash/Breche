@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d001kn71ur77g"
-path.s3tc="res://.godot/imported/operator_OperatorGear_orm.png-221ee76d694a4672c7cfe63e2bf49635.s3tc.ctex"
+uid="uid://d2xqc1cbaslmh"
+path.s3tc="res://.godot/imported/operator_Equipement_orm.png-fb61cf79f4fc3b3a7a4e1f4e4cbc821c.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "4be3985b78cf4b3cc465b5dc0cb8f068"
+"md5": "5934e9140f9db16813d876593c185ec1"
 }
 
 [deps]
 
-source_file="res://assets/breche/operator_OperatorGear_orm.png"
-dest_files=["res://.godot/imported/operator_OperatorGear_orm.png-221ee76d694a4672c7cfe63e2bf49635.s3tc.ctex"]
+source_file="res://assets/breche/operator_Equipement_orm.png"
+dest_files=["res://.godot/imported/operator_Equipement_orm.png-fb61cf79f4fc3b3a7a4e1f4e4cbc821c.s3tc.ctex"]
 
 [params]
 

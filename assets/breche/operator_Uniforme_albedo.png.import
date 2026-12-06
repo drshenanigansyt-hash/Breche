@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dvkdl3bo0abos"
-path.s3tc="res://.godot/imported/operator_OperatorGear_albedo.png-d499734c3933375ade2c19a5a02e8983.s3tc.ctex"
+uid="uid://mamr5314xc8n"
+path.s3tc="res://.godot/imported/operator_Uniforme_albedo.png-dd8ef224adde6b761068ba0ea9da7b44.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "9bff700cbab6b34ebfe87c7d51ef97ce"
+"md5": "24acc1d0ade791f5dc7428ceb2c286b7"
 }
 
 [deps]
 
-source_file="res://assets/breche/operator_OperatorGear_albedo.png"
-dest_files=["res://.godot/imported/operator_OperatorGear_albedo.png-d499734c3933375ade2c19a5a02e8983.s3tc.ctex"]
+source_file="res://assets/breche/operator_Uniforme_albedo.png"
+dest_files=["res://.godot/imported/operator_Uniforme_albedo.png-dd8ef224adde6b761068ba0ea9da7b44.s3tc.ctex"]
 
 [params]
 

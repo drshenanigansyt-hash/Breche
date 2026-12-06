@@ -124,3 +124,38 @@ Retour de Claude — Le commit `0e1c367` regroupe le rappel, les fenêtres, les 
 - GLB réexportés — `assets/breche/operator.glb` et `assets/breche/boot.glb`. L’opérateur contient 37 522 triangles avec les deux corps, dont 19 188 pour `Gear` (+288). La botte séparée compte 1 796 triangles.
 - Poids des sommets existants conservés dans Blender. Comparaison des GLB avec la révision `a49e92f` via `build/codex/lot2_fit_verify.py` — 22 os, matrices de liaison, attributs des deux corps et 42 clips identiques, y compris les temps, les valeurs des clés et les interpolations. Les albédos gris des trois matériaux Tint sont identiques à la référence.
 - Planches Blender régénérées et inspectées. Sur `hero_poses.png`, la semelle garde un profil continu en marche, accroupi et à genou. Le gros plan confirme le contact de la poche et de l’étui avec le pantalon.
+
+## Lot 3
+
+**GLB réexporté** — `assets/breche/operator.glb`, 26 261 904 octets (26,26 Mo sur 35). Ce fichier contient le nouvel équipement porté par les deux variantes.
+
+Le gilet épouse le thorax avec deux housses galbées, des flancs souples, des bretelles rembourrées et trois poches à soufflet fermées par un rabat débordant. Le sac a un fond élargi, une capuche à deux boucles, une poignée et une poche extérieure à deux tirettes. La ceinture suit la taille. La poche de cuisse, l’étui, les genouillères et les bottes ont de nouveaux profils. Le casque reçoit ses bandes de couverture et ses fixations latérales, les gants leurs coutures dorsales.
+
+Les sources de cuisson sont dans `build/blender/lot3/sculptures.blend`. Elles comptent 1 172 352 sommets pour l’équipement, 421 826 pour la combinaison masculine et 400 354 pour la féminine. La subdivision et le déplacement dessinent les fronces, les bords cousus et les plis aux articulations. La trame croisée est ajoutée au relief avant projection. Deux jeux de trois cartes 2048 × 2048 sont embarqués, un pour les corps et un pour l’équipement. La normale est en espace tangent. L’occlusion est cuite sur l’assemblage et branchée sur le rouge de l’ORM dans le GLB. L’albédo porte l’usure de courbure.
+
+| Partie | Quantité | Triangles par pièce |
+|---|---:|---:|
+| Gilet avec poches de poitrine | 1 | 8 572 |
+| Sac | 1 | 3 008 |
+| Ceinture | 1 | 1 424 |
+| Poche latérale de ceinture | 2 | 1 240 |
+| Poche de cuisse | 1 | 1 176 |
+| Étui | 1 | 912 |
+| Casque | 1 | 3 924 |
+| Gant | 2 | 1 624 |
+| Genouillère | 2 | 1 464 |
+| Botte | 2 | 2 428 |
+| Coudière | 2 | 232 |
+| Col | 1 | 336 |
+| Brassard | 1 | 1 196 |
+| Écusson | 1 | 112 |
+
+`Gear` passe de 19 188 à **34 636 triangles sur 35 000**. Les deux corps comptent 9 418 triangles pour `Body_M` et 8 916 pour `Body_F`, soit 52 970 pour l’ensemble du fichier.
+
+Comparaison directe des GLB avec `e9582e0` par `build/codex/lot3_verify.py`. Les 22 os, leur hiérarchie, leur pose de repos, les matrices de liaison, les indices et tous les attributs des corps (positions, normales, tangentes, UV, joints et poids) sont identiques. Les 42 clips ont les mêmes canaux, temps, valeurs de clés et interpolations. Les pièces utilisent les repères et règles de pondération de `gear_pieces`. Les six noms de matériaux sont conservés. L’exporteur signale les avertissements préexistants sur les corps et les quatre influences.
+
+Chroma mesurée sur les moyennes des albédos aux UV de chaque surface, avec réduction à 256 px et échantillonnage selon le jeu. `Tint_Main` et `Tint_Accent` donnent 0,000000. `Tint_Suit` donne 0,000046 sur le corps masculin et 0,000052 sur le féminin, pour un seuil de 0,06. Mesures détaillées dans `build/codex/lot3_verification.json`.
+
+**Planche inspectée** — `build/blender/lot3_before_after.png`. Les vingt vues comparent les deux versions sous le même éclairage, avec les teintes d’attaque et de défense. Les reprises après inspection ont adouci les plis du pantalon, resserré la ceinture, dégagé la fermeture du sac, arrondi les housses et réuni la tige et la semelle en flexion. La projection isolée des pièces supprime les marques claires sur les bretelles. Sur les vues de sprint, accroupi, à genou et en visée, aucune traversée manifeste de la combinaison par l’équipement. Les vues complémentaires du corps féminin sont dans `build/blender/lot3/apres_f_*.png`.
+
+Retour de Claude —
