@@ -276,6 +276,7 @@ Vérifie qu'on le lit à 15 m (comme `lecture.png`).
 - `operator.glb` reste sous 45 Mo (GitHub avertit au-delà de 50).
 
 ### Ordre de travail et livraison
+0. Le lot 3 est commité (`dcdb483`), et `assets/breche/operator.glb` est libre. Garde les noms d'images du lot 3, `Equipement_*` et `Uniforme_*`, et nomme les nouvelles images dans le même esprit, par exemple `Tetes_*`.
 1. Travaille dans `build/blender/lot4/` et exporte d'abord ton GLB là.
 2. **Ne remplace `assets/breche/operator.glb` qu'à la fin, après toutes les vérifications.** Juste avant, lance `git status --porcelain assets/breche/operator.glb`. S'il n'est pas vide, la session principale n'a pas encore commité le lot 3 : attends en vérifiant toutes les minutes, 40 min au plus. Si ça ne se libère pas, laisse le GLB dans `build/blender/lot4/` et note-le dans le journal.
 3. Planches aux couleurs du jeu (voir le lot 3 pour la teinte) :

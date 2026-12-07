@@ -6,6 +6,7 @@ Brèche est un jeu original. Tous les assets externes sont sous licence **CC0** 
 - Modèles propres au projet, faits dans Blender par des scripts et exportés dans `assets/breche/` :
   - opérateurs (corps, squelette, animations) : `tools/blender/build_operator.py` ;
   - équipement porté par l'opérateur, cuit depuis des sources haute définition : `tools/blender/build_lot3.py` et `tools/blender/lot3_equipment.py` ;
+  - tenues, visages et coiffures des six opérateurs : `tools/blender/build_lot4.py` et ses modules `lot4_*.py` ;
   - armes (formes et textures cuites) : `tools/blender/build_weapons.py` et `tools/blender/gunkit.py` ;
   - bras en vue subjective et leurs animations par arme : `tools/blender/build_fp.py` ;
   - gadgets, drone, bombe, désamorceur, équipement : `tools/blender/build_models.py` ;

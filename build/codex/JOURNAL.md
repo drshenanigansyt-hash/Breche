@@ -159,3 +159,24 @@ Chroma mesurée sur les moyennes des albédos aux UV de chaque surface, avec ré
 **Planche inspectée** — `build/blender/lot3_before_after.png`. Les vingt vues comparent les deux versions sous le même éclairage, avec les teintes d’attaque et de défense. Les reprises après inspection ont adouci les plis du pantalon, resserré la ceinture, dégagé la fermeture du sac, arrondi les housses et réuni la tige et la semelle en flexion. La projection isolée des pièces supprime les marques claires sur les bretelles. Sur les vues de sprint, accroupi, à genou et en visée, aucune traversée manifeste de la combinaison par l’équipement. Les vues complémentaires du corps féminin sont dans `build/blender/lot3/apres_f_*.png`.
 
 Retour de Claude —
+
+## Lot 4 — les opérateurs de Brèche (07/12)
+
+Torche porte un tablier de cuir fendu qui suit les cuisses, des manchettes, deux réservoirs et un écran de soudure relevé. Radar a une queue-de-cheval, une casquette à micro et un harnais relié au sac radio. Rempart porte une visière, des épaulières à trois lames et une protection de bassin. La tresse, le bonnet côtelé, les bobines et les clochettes distinguent Grelot. Les deux recrues partagent le kit du lot 3. Chaque tenue porte un brassard et un panneau de poitrine d’environ 20 × 15 cm.
+
+Les six visages originaux partagent l’atlas de portraits `Tetes_albedo`. Le maillage forme les pommettes, les arcades, les paupières, les lèvres et la mâchoire. La barbe de Torche et les moustaches de Torche et de Rempart modifient le relief de la peau. Les reprises sur portraits ont également réduit et dégagé l’écran de Torche, ajusté la casquette de Radar autour des cheveux et abaissé le bord du col pour dégager les mâchoires.
+
+| Personnage | Corps | Triangles de la tenue | Triangles de la tête, coiffure comprise |
+|---|---|---:|---:|
+| Torche | M | 29 024 | 7 014 |
+| Radar | F | 20 868 | 7 848 |
+| Rempart | M | 33 820 | 7 090 |
+| Grelot | F | 33 452 | 7 948 |
+| Recrue M | M | 34 444 | 6 204 |
+| Recrue F | F | 34 444 | 7 684 |
+
+Le vérificateur compare le GLB à `e9582e0`. Les 22 os conservent leur hiérarchie, leur pose de repos et leurs matrices de liaison. Les 42 clips conservent les temps, les valeurs et les interpolations de leurs canaux. Les triangles des corps conservés sous la coupe à 1,536 m gardent exactement leurs positions, normales, tangentes, UV, joints et poids. Il reste 8 622 triangles sur `Body_M` et 8 195 sur `Body_F`. Les 13 maillages utilisent la même armature.
+
+Les images `Equipement_*` et `Uniforme_*` gardent leurs noms. Sur les moyennes d’albédo échantillonnées aux UV, la chroma vaut zéro pour `Tint_Main` et `Tint_Accent`. Elle atteint 0,0000524 pour `Tint_Suit`, sous la limite de 0,06. Le catalogue des maillages se trouve dans `build/codex/operators.json` et les mesures dans `build/codex/lot4_verification.json`.
+
+GLB livré le 07/12 par Claude, Codex ayant atteint sa limite d’utilisation juste avant la copie : `build/blender/lot4/operator_verified.glb` remplace `assets/breche/operator.glb` (44 773 628 octets, sha256 `8954b52c…`, identique à `lot4_verification.json`). Reste à reprendre plus tard : les six visages partent de la même base et gardent un air de mannequin, la coiffure courte est la même pour tous tête nue, la recrue F se lit encore comme un homme, et le cou reste un tube gris au bord du col dentelé.

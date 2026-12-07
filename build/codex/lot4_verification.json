@@ -1,0 +1,122 @@
+{
+  "bytes": 44773628,
+  "sha256": "8954b52cd61367788702c8ac2c550ee0c3175dba82315bfe8a28e14c8d74d70b",
+  "triangles": {
+    "Body_F": 8195,
+    "Body_M": 8622,
+    "Gear_grelot": 33452,
+    "Gear_radar": 20868,
+    "Gear_recrue": 34444,
+    "Gear_rempart": 33820,
+    "Gear_torche": 29024,
+    "Head_grelot": 7948,
+    "Head_radar": 7848,
+    "Head_recrue_f": 7684,
+    "Head_recrue_m": 6204,
+    "Head_rempart": 7090,
+    "Head_torche": 7014
+  },
+  "bones": 22,
+  "clips": 42,
+  "reference": "e9582e0",
+  "body_cut_m": 1.536,
+  "body_attributes_and_weights": "identiques pour chaque coin des triangles conservés",
+  "tints": {
+    "Body_F/Tint_Suit": {
+      "rgb": [
+        0.8746278882026672,
+        0.8746802806854248,
+        0.8746599555015564
+      ],
+      "chroma": 5.239248275756836e-05
+    },
+    "Body_M/Tint_Suit": {
+      "rgb": [
+        0.8742990493774414,
+        0.8743453025817871,
+        0.8743269443511963
+      ],
+      "chroma": 4.6253204345703125e-05
+    },
+    "Gear_grelot/Tint_Main": {
+      "rgb": [
+        0.8603754043579102,
+        0.8603754043579102,
+        0.8603754043579102
+      ],
+      "chroma": 0.0
+    },
+    "Gear_grelot/Tint_Accent": {
+      "rgb": [
+        0.7816335558891296,
+        0.7816335558891296,
+        0.7816335558891296
+      ],
+      "chroma": 0.0
+    },
+    "Gear_radar/Tint_Main": {
+      "rgb": [
+        0.8343808054924011,
+        0.8343808054924011,
+        0.8343808054924011
+      ],
+      "chroma": 0.0
+    },
+    "Gear_radar/Tint_Accent": {
+      "rgb": [
+        0.7855316400527954,
+        0.7855316400527954,
+        0.7855316400527954
+      ],
+      "chroma": 0.0
+    },
+    "Gear_recrue/Tint_Main": {
+      "rgb": [
+        0.866138219833374,
+        0.866138219833374,
+        0.866138219833374
+      ],
+      "chroma": 0.0
+    },
+    "Gear_recrue/Tint_Accent": {
+      "rgb": [
+        0.7765708565711975,
+        0.7765708565711975,
+        0.7765708565711975
+      ],
+      "chroma": 0.0
+    },
+    "Gear_rempart/Tint_Main": {
+      "rgb": [
+        0.8617119789123535,
+        0.8617119789123535,
+        0.8617119789123535
+      ],
+      "chroma": 0.0
+    },
+    "Gear_rempart/Tint_Accent": {
+      "rgb": [
+        0.7692246437072754,
+        0.7692246437072754,
+        0.7692246437072754
+      ],
+      "chroma": 0.0
+    },
+    "Gear_torche/Tint_Main": {
+      "rgb": [
+        0.850031852722168,
+        0.850031852722168,
+        0.850031852722168
+      ],
+      "chroma": 0.0
+    },
+    "Gear_torche/Tint_Accent": {
+      "rgb": [
+        0.7692246437072754,
+        0.7692246437072754,
+        0.7692246437072754
+      ],
+      "chroma": 0.0
+    }
+  }
+}

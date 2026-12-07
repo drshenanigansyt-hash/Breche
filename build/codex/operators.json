@@ -1,0 +1,46 @@
+{
+  "torche": {
+    "body": "M",
+    "body_mesh": "Body_M",
+    "gear": "Gear_torche",
+    "head": "Head_torche",
+    "description": "Spécialiste de l’ouverture thermique, Torche porte un écran relevé, un tablier de cuir fendu et deux réservoirs dorsaux."
+  },
+  "radar": {
+    "body": "F",
+    "body_mesh": "Body_F",
+    "gear": "Gear_radar",
+    "head": "Head_radar",
+    "description": "Éclaireuse aux cheveux attachés, Radar porte une casquette à micro, un harnais léger et un poste radio à antenne souple."
+  },
+  "rempart": {
+    "body": "M",
+    "body_mesh": "Body_M",
+    "gear": "Gear_rempart",
+    "head": "Head_rempart",
+    "description": "Ingénieur moustachu, Rempart se distingue par sa visière, ses épaulières emboîtées, son col blindé et sa ceinture à outils."
+  },
+  "grelot": {
+    "body": "F",
+    "body_mesh": "Body_F",
+    "gear": "Gear_grelot",
+    "head": "Head_grelot",
+    "description": "Poseuse de fils d’alarme, Grelot porte un bonnet côtelé sur sa tresse, une pèlerine courte et des bobines à clochettes."
+  },
+  "recrue": {
+    "body": [
+      "M",
+      "F"
+    ],
+    "body_mesh": {
+      "M": "Body_M",
+      "F": "Body_F"
+    },
+    "gear": "Gear_recrue",
+    "head": {
+      "M": "Head_recrue_m",
+      "F": "Head_recrue_f"
+    },
+    "description": "Les deux recrues partagent le casque, le porte-plaques à trois poches et le sac du kit standard, dans les couleurs de leur camp."
+  }
+}
