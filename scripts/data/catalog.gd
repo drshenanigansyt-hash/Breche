@@ -52,38 +52,45 @@ const WEAPONS := {
 }
 
 ## gadget ids: see GADGETS. armor 1..3 (health), speed 1..3.
+## look: the character in operator.glb (meshes Gear_<look>, Head_<look>); body: "M" or "F", "" for either.
 const OPERATORS := {
 	"torche": {
+		"look": "torche", "body": "M",
 		"name": "TORCHE", "side": Side.ATTACK, "armor": 2, "speed": 2, "color": Color(0.95, 0.45, 0.1),
 		"primaries": ["fa9", "cal12"], "secondaries": ["p9"],
 		"unique": "lance", "unique_count": 1, "extra": "breach", "extra_count": 2,
 		"bio": "Spécialiste de l'ouverture lourde. Sa lance thermique découpe même les murs renforcés.",
 	},
 	"radar": {
+		"look": "radar", "body": "F",
 		"name": "RADAR", "side": Side.ATTACK, "armor": 1, "speed": 3, "color": Color(0.2, 0.8, 0.95),
 		"primaries": ["k21", "v762"], "secondaries": ["m44"],
 		"unique": "sonar", "unique_count": 2, "extra": "frag", "extra_count": 2,
 		"bio": "Éclaireuse rapide. Ses balises sonar révèlent les défenseurs à travers les murs.",
 	},
 	"recrue_atk": {
+		"look": "recrue", "body": "",
 		"name": "RECRUE", "side": Side.ATTACK, "armor": 2, "speed": 2, "color": Color(0.6, 0.65, 0.7),
 		"primaries": ["fa9", "k21", "cal12"], "secondaries": ["p9"],
 		"unique": "breach", "unique_count": 1, "extra": "frag", "extra_count": 2,
 		"bio": "Polyvalent, sans gadget spécial. Une charge de brèche en plus.",
 	},
 	"rempart": {
+		"look": "rempart", "body": "M",
 		"name": "REMPART", "side": Side.DEFENSE, "armor": 3, "speed": 1, "color": Color(0.85, 0.75, 0.2),
 		"primaries": ["pm45", "cal12"], "secondaries": ["p9"],
 		"unique": "shield", "unique_count": 2, "extra": "wire", "extra_count": 2,
 		"bio": "Ingénieur blindé. Renforce deux fois plus vite, apporte 4 renforts et pose des boucliers.",
 	},
 	"grelot": {
+		"look": "grelot", "body": "F",
 		"name": "GRELOT", "side": Side.DEFENSE, "armor": 2, "speed": 2, "color": Color(0.85, 0.25, 0.3),
 		"primaries": ["pm45", "cal12"], "secondaries": ["m44"],
 		"unique": "tripwire", "unique_count": 3, "extra": "impact", "extra_count": 2,
 		"bio": "Piégeuse. Ses fils d'alarme sonnent et trahissent les attaquants qui passent.",
 	},
 	"recrue_def": {
+		"look": "recrue", "body": "",
 		"name": "RECRUE", "side": Side.DEFENSE, "armor": 2, "speed": 2, "color": Color(0.6, 0.65, 0.7),
 		"primaries": ["pm45", "cal12", "k21"], "secondaries": ["p9"],
 		"unique": "wire", "unique_count": 1, "extra": "impact", "extra_count": 2,

@@ -75,7 +75,7 @@ func _ready() -> void:
 	_build_viewmodel()
 	visual = CharacterVisual.new()
 	add_child(visual)
-	visual.build(game.suit_color(side), Color(op.color), false, Assets.R_SELF)
+	visual.build(op_id, game.suit_color(side), Color(op.color), false, Assets.R_SELF)
 	visual.set_weapon(weapon().id)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

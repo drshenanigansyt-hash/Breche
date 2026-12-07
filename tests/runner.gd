@@ -588,7 +588,7 @@ func _models_test() -> void:
 	var op := CharacterVisual.new()
 	op.position = Vector3(0, 0, 16)
 	add_child(op)
-	op.build(Color(0.32, 0.3, 0.24), Color(0.85, 0.35, 0.1), false)
+	op.build("torche", Color(0.32, 0.3, 0.24), Color(0.85, 0.35, 0.1))
 	op.set_weapon(Catalog.WEAPONS.keys()[0])
 	await _frames(10)
 	cam.look_at_from_position(op.position + Vector3(0.6, 1.3, -2.2), op.position + Vector3(0, 1.0, 0), Vector3.UP)
@@ -603,7 +603,7 @@ func _models_test() -> void:
 	var op2 := CharacterVisual.new()
 	op2.position = Vector3(0, 0, 20)
 	add_child(op2)
-	op2.build(Color(0.25, 0.3, 0.36), Color(0.2, 0.6, 0.9), true)
+	op2.build("radar", Color(0.25, 0.3, 0.36), Color(0.2, 0.6, 0.9))
 	var pistol := ""
 	for id in Catalog.WEAPONS:
 		if float(Catalog.WEAPONS[id].length) < 0.4:
@@ -614,7 +614,40 @@ func _models_test() -> void:
 		await get_tree().process_frame
 	cam.look_at_from_position(op2.position + Vector3(1.4, 1.0, -1.6), op2.position + Vector3(0, 0.7, 0), Vector3.UP)
 	await _shot("models_operator_pistol")
+	await _cast(cam)
 	_tint_check()
+
+
+## The six operators side by side in their team colours (the recruits: one of each body).
+## Each one shows exactly one body and its own gear. Then a close-up of each face.
+func _cast(cam: Camera3D) -> void:
+	var ids := Catalog.ATTACK_ROSTER + Catalog.DEFENSE_ROSTER
+	var row := Node3D.new()
+	row.position = Vector3(0, 0, 26)
+	add_child(row)
+	for i in ids.size():
+		var id: String = ids[i]
+		var op: Dictionary = Catalog.OPERATORS[id]
+		var suit := Match.ATTACK_SUIT if op.side == Catalog.Side.ATTACK else Match.DEFENSE_SUIT
+		var v := CharacterVisual.new()
+		v.position = Vector3(((ids.size() - 1) / 2.0 - i) * 1.3, 0, 0)  # attackers on the left, seen from the front
+		row.add_child(v)
+		v.build(id, suit, Color(op.color), id == "recrue_def")
+		v.set_weapon(op.primaries[0])
+		var names := v.mesh_names()
+		print("CAST %s %s" % [id, ", ".join(names)])
+		var bodies := Array(names).filter(func(n: String) -> bool: return n.begins_with("Body_"))
+		var gear := Array(names).filter(func(n: String) -> bool: return n == "Gear" or n.begins_with("Gear_"))
+		if bodies.size() != 1 or gear.size() != 1:
+			push_error("models: operator %s shows %s" % [id, names])
+	await _frames(10)
+	cam.look_at_from_position(row.position + Vector3(0, 1.3, -5.2), row.position + Vector3(0, 0.95, 0), Vector3.UP)
+	await _shot("models_cast")
+	for v: Node3D in row.get_children():
+		var i := v.get_index()
+		cam.look_at_from_position(v.global_position + Vector3(-0.5, 1.7, -0.65), v.global_position + Vector3(0, 1.6, 0), Vector3.UP)
+		await _shot("models_face_" + ids[i])
+	row.queue_free()
 
 
 ## Team colours on baked models: the part of the colour atlas each tinted surface uses must be neutral

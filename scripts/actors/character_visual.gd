@@ -34,18 +34,14 @@ var _dead := false
 var _up := 1.0
 
 
-func build(suit: Color, accent: Color, female: bool, render_layer := Assets.R_WORLD) -> void:
+## Builds the operator `op_id` (Catalog.OPERATORS). `female` only picks the body of an operator
+## whose body is not fixed (the recruit).
+func build(op_id: String, suit: Color, accent: Color, female := false, render_layer := Assets.R_WORLD) -> void:
 	_layer = render_layer
 	model = Assets.scene(MODEL).instantiate()
 	add_child(model)
 	skeleton = model.find_child("Skeleton3D", true, false) as Skeleton3D
-	for n in skeleton.get_children():
-		if n is MeshInstance3D:
-			var mi := n as MeshInstance3D
-			if mi.name == "Body_M":
-				mi.visible = not female
-			elif mi.name == "Body_F":
-				mi.visible = female
+	_dress(op_id, female)
 	Assets.tint(model, Assets.flat(suit.darkened(0.45), 0.8), Assets.flat(accent, 0.6), Assets.flat(suit, 0.9))
 	# The weapon bone: origin in the fist on the grip, +Y along the barrel, +Z up (Blender bone axes).
 	_weapon_idx = skeleton.find_bone("weapon")
@@ -53,6 +49,40 @@ func build(suit: Color, accent: Color, female: bool, render_layer := Assets.R_WO
 	player.active = false
 	_animations()
 	Assets.set_render_layer(self, render_layer)
+
+
+## Keeps the body, head and gear of one character and frees every other mesh of the model.
+## Each character has its own Gear_<look> and Head_<look> (the recruit: Head_recrue_m or _f);
+## a model without them has one shared Gear.
+func _dress(op_id: String, female: bool) -> void:
+	var info: Dictionary = Catalog.OPERATORS.get(op_id, {})
+	var look: String = info.get("look", op_id)
+	var body: String = info.get("body", "")
+	if body != "":
+		female = body == "F"
+	var meshes := {}
+	for n in skeleton.get_children():
+		if n is MeshInstance3D:
+			meshes[String(n.name)] = n
+	var keep := ["Body_F" if female else "Body_M", "Gear_" + look if meshes.has("Gear_" + look) else "Gear"]
+	for head in ["Head_%s_%s" % [look, "f" if female else "m"], "Head_" + look]:
+		if meshes.has(head):
+			keep.append(head)
+			break
+	for mesh_name: String in meshes:
+		if mesh_name not in keep:
+			var mi: Node = meshes[mesh_name]
+			skeleton.remove_child(mi)
+			mi.free()
+
+
+## Names of the meshes this visual shows, for the tests.
+func mesh_names() -> PackedStringArray:
+	var out := PackedStringArray()
+	for n in skeleton.get_children():
+		if n is MeshInstance3D:
+			out.append(String(n.name))
+	return out
 
 
 func _blend_space(points: Array) -> AnimationNodeBlendSpace2D:

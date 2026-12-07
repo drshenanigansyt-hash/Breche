@@ -43,7 +43,7 @@ var _drone_target: Node3D
 func _ready() -> void:
 	visual = CharacterVisual.new()
 	add_child(visual)
-	visual.build(game.suit_color(side), Color(op.color), randf() < 0.4)
+	visual.build(op_id, game.suit_color(side), Color(op.color), randf() < 0.4)
 	visual.set_weapon(weapon().id)
 	_look = forward()
 	_last_pos = global_position
