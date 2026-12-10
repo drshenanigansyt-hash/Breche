@@ -1061,7 +1061,47 @@ func _trim_opening(wall: Destructible, opening: Rect2, face: Material, sill: Mat
 		_hung.append([trim, holds])
 
 
+## Trees outside the fences and across the street: [model, x, z, rotation].
+const TREES := [
+	["tree_a", -22.0, -22.0, 0.0], ["tree_b", -6.0, -27.0, 70.0], ["tree_a", 24.0, -28.0, 140.0],
+	["tree_b", 37.0, -21.0, 200.0], ["tree_b", -20.0, -4.0, 110.0], ["tree_a", -25.0, 12.0, 250.0],
+	["tree_b", 39.0, -3.0, 300.0], ["tree_a", 44.0, 13.0, 160.0], ["tree_b", -21.0, 35.0, 20.0],
+	["tree_a", -5.0, 36.0, 90.0], ["tree_b", 25.0, 35.0, 180.0], ["tree_a", 39.0, 36.0, 270.0],
+]
+
+
+## Trees (trunk collision only), a tall hedge just outside the garden fence (the gate gap stays open)
+## and bushes along the façade.
+func _greenery() -> void:
+	for t: Array in TREES:
+		var n := _place(t[0], Vector3(t[1], 0, t[2]), t[3], false, true)
+		var body := StaticBody3D.new()
+		body.collision_layer = Assets.L_WORLD
+		body.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 0.3
+		cyl.height = 3.0
+		cs.shape = cyl
+		cs.position.y = 1.5
+		body.add_child(cs)
+		n.add_child(body)
+	var x := -8.7
+	while x < 29.0:
+		if x < 6.8 or x > 13.2:
+			_place("hedge", Vector3(x, 0, -16.6), 0.0 if int(x) % 2 == 0 else 180.0, true, true)
+		x += 2.6
+	var z := -14.7
+	while z < 0.0:
+		_place("hedge", Vector3(-10.6, 0, z), 90, true, true)
+		_place("hedge", Vector3(30.6, 0, z), -90, true, true)
+		z += 2.6
+	for b: float in [0.8, 5.8, 7.3]:
+		_place("bush", Vector3(b, 0, 14.9), b * 40.0, false, true)
+
+
 func _exterior_props() -> void:
+	_greenery()
 	_place("covered_car", Vector3(4.0, 0, 18.2), 90)
 	_place("covered_car", Vector3(25.0, 0, 26.0), 90)
 	_place("concrete_road_barrier", Vector3(12.5, 0, 19.5), 0)

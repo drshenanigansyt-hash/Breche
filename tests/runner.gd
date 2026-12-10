@@ -19,7 +19,7 @@ const OWN_MODELS := ["drone", "frag", "impact", "sonar", "breach_detonator", "br
 	"defuser", "bomb", "helmet", "vest", "pouch", "backpack", "kneepad", "boot", "armband",
 	"bathtub", "sink_vanity", "toilet", "ceiling_light", "radiator", "wall_outlet", "wall_switch", "picture_frame",
 	"curtains", "bedside_lamp", "kitchen_base", "kitchen_drawers", "kitchen_sink", "kitchen_wall", "backsplash",
-	"fridge", "counter_clutter", "rug", "books"]
+	"fridge", "counter_clutter", "rug", "books", "tree_a", "tree_b", "hedge", "bush"]
 const MAP_SHOTS := [
 	["exterieur_rue", Vector3(26.0, 9.0, 34.0), Vector3(9.0, 2.5, 8.0)],
 	["exterieur_jardin", Vector3(-6.0, 7.0, -14.0), Vector3(10.0, 2.0, 6.0)],
