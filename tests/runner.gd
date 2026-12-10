@@ -183,6 +183,7 @@ func _destruction_test() -> void:
 	panel._remove_cells(ring, panel.cell_center(island), Vector3.BACK)
 	if panel.hp[island] != 0.0:
 		push_error("destruction: unsupported plaster stayed suspended")
+	panel.cut(Vector3(0.62, 1.05, 0.12), 0.28, 0.35)  # melee-sized hole
 	panel.cut(Vector3(2.65, 0.96, 0.12), 0.74, 1.24)
 	await _frames(4)
 	if panel.walkable_holes().is_empty():

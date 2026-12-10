@@ -123,7 +123,8 @@ func _ready() -> void:
 
 func _rebuild_skin() -> void:
 	_skin_dirty = false
-	_skin.mesh = SKIN.build(hp, cols, rows, Vector2(cell_w, cell_h), thickness) if _alive > 0 else null
+	var noise_seed := position.x * 1.37 + position.y * 2.9 + position.z * 0.71
+	_skin.mesh = SKIN.new().build(hp, cols, rows, Vector2(cell_w, cell_h), thickness, noise_seed) if _alive > 0 else null
 
 
 func cell_center(i: int) -> Vector3:

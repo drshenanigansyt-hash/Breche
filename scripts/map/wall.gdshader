@@ -106,6 +106,14 @@ void fragment() {
 			arm.g = 0.95;
 		}
 	}
+	if (COLOR.r > 0.0 && COLOR.g < 0.5 && !metal) {
+		// Paint chipped off around a cut: dusty plaster, brick or raw wood shows through.
+		float chip = smoothstep(0.3, 0.7, COLOR.r + (grain(wpos * 70.0) - 0.5) * 0.8);
+		vec3 dust = wall_kind == 1 ? vec3(0.50, 0.30, 0.22) : (wall_kind >= 2 ? vec3(0.60, 0.44, 0.27) : vec3(0.80, 0.76, 0.68));
+		alb = mix(alb, dust * mix(0.78, 1.05, grain(wpos * 150.0)), chip * 0.8);
+		nrm = mix(nrm, vec3(0.5, 0.5, 1.0), chip);
+		arm.g = mix(arm.g, 0.97, chip);
+	}
 	if (wall_kind == 3 && COLOR.g < 0.5) {
 		float seam = smoothstep(0.0, 0.022, abs(fract(wall_point.y / course_height + 0.5) - 0.5));
 		alb *= mix(0.52, 1.0, seam);
