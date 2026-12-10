@@ -758,9 +758,8 @@ func _furniture() -> void:
 	_place("ArmChair_01", Vector3(6.4, 0, 9.6), -90)
 	_place("potted_plant_01", Vector3(0.6, 0, 13.4))
 	_place("Shelf_01", Vector3(7.6, 0, 8.4), -90)
-	# Cuisine
-	_place("electric_stove", Vector3(1.2, 0, 0.55), 0)
-	_place("drawer_cabinet", Vector3(4.0, 0, 0.45), 0)
+	# Cuisine: fitted units, fridge, stove, clutter on the worktop.
+	_kitchen()
 	_place("WoodenTable_01", Vector3(4.2, 0, 4.2))
 	_place("korean_fire_extinguisher_01", Vector3(7.6, 0, 6.6), 0, false)
 	_place("cardboard_box_01", Vector3(0.6, 0, 6.3))
@@ -799,6 +798,12 @@ func _furniture() -> void:
 	_place("toilet", Vector3(19.539, y1, 1.0), 90, true, true)
 	# Palier
 	_place("potted_plant_01", Vector3(8.6, y1, 13.4))
+	# Rugs and books.
+	_place("rug", Vector3(3.0, 0.002, 9.4), 0, false, true)
+	_place("rug", Vector3(3.2, y1 + 0.002, 10.6), 0, false, true)
+	for b: Array in [[Vector3(7.47, 0.64, 8.4), 90.0], [Vector3(7.47, 1.2, 8.3), 90.0],
+			[Vector3(0.5, y1 + 0.65, 5.4), -90.0], [Vector3(0.5, y1 + 1.25, 5.5), -90.0]]:
+		_place("books", b[0], b[1], false, true)
 	# Bedside lamps on side tables.
 	for spot: Vector3 in [Vector3(1.4, y1, 7.5), Vector3(8.6, 0, 13.4)]:
 		_lamp_on(spot)
@@ -814,7 +819,34 @@ func _furniture() -> void:
 const HANG := {
 	"radiator": [0.056, 0.566], "wall_outlet": [0.014, 0.086], "wall_switch": [0.018, 0.09],
 	"picture_frame": [0.023, 0.448], "curtains": [0.072, 1.613],
+	"kitchen_wall": [0.188, 0.7], "backsplash": [0.0065, 0.6],
 }
+
+## Kitchen base units [model, position along the wall]: north wall (inner face z = 0.15, sink under the
+## window) and east wall (inner face x = 7.9). Splashback tiles and wall cabinets hang above them.
+const KITCHEN_NORTH := [["kitchen_base", 1.8], ["kitchen_drawers", 3.9], ["kitchen_base", 4.5],
+	["kitchen_base", 5.1], ["kitchen_sink", 6.0], ["kitchen_base", 6.9], ["kitchen_drawers", 7.5]]
+const KITCHEN_EAST := [["kitchen_drawers", 1.08], ["kitchen_base", 1.68], ["kitchen_base", 2.28]]
+const BASE_HALF_DEPTH := 0.32
+
+
+func _kitchen() -> void:
+	for k: Array in KITCHEN_NORTH:
+		_place(k[0], Vector3(k[1], 0, 0.15 + BASE_HALF_DEPTH), 180, true, true)
+	for k: Array in KITCHEN_EAST:
+		_place(k[0], Vector3(7.9 - BASE_HALF_DEPTH, 0, k[1]), 90, true, true)
+	_place("fridge", Vector3(0.45, 0, 0.15 + 0.343), 180, true, true)
+	_place("electric_stove", Vector3(1.2, 0, 0.47), 0)
+	_place("counter_clutter", Vector3(4.2, 0.9, 0.32), 180, false, true)
+	var spots := [Vector3(-0.25, 0.3, 0), Vector3(0.25, 0.3, 0)]
+	for u: float in [1.2, 1.8, 3.9, 4.5, 7.5]:
+		_hang("backsplash", "x", 0.0, u, 0.9, 1, spots)
+	for u: float in [0.48, 1.08, 1.68, 2.28]:
+		_hang("backsplash", "z", 8.0, u, 0.9, -1, spots)
+	for u: float in [1.8, 3.9, 4.5, 7.5]:
+		_hang("kitchen_wall", "x", 0.0, u, 1.5, 1, spots)
+	for u: float in [1.08, 1.68, 2.28]:
+		_hang("kitchen_wall", "z", 8.0, u, 1.5, -1, spots)
 
 ## Hung props still up: [node, [[Destructible, cell], ...]]. They come down with the wall behind them.
 var _hung: Array = []
@@ -824,7 +856,7 @@ func _wall_decor() -> void:
 	var y1: float = FLOOR_Y[1]
 	# Radiators under windows: [axis, fixed, u, floor y, side of the room].
 	for r: Array in [
-		["x", 0.0, 6.0, 0.0, 1], ["x", 0.0, 12.0, 0.0, 1], ["z", 0.0, 2.25, 0.0, 1], ["z", 0.0, 10.5, 0.0, 1],
+		["x", 0.0, 12.0, 0.0, 1], ["z", 0.0, 2.25, 0.0, 1], ["z", 0.0, 10.5, 0.0, 1],
 		["x", 0.0, 3.2, y1, 1], ["x", 0.0, 12.0, y1, 1], ["x", 0.0, 17.25, y1, 1], ["z", 0.0, 2.75, y1, 1],
 		["z", 0.0, 10.5, y1, 1], ["x", 14.0, 3.25, y1, -1], ["x", 14.0, 10.0, y1, -1],
 	]:

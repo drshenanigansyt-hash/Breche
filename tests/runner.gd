@@ -18,12 +18,15 @@ const LIMITS := {"map": 120.0, "nav": 60.0, "match": 600.0, "play": 150.0, "play
 const OWN_MODELS := ["drone", "frag", "impact", "sonar", "breach_detonator", "breach_pack", "tripwire_emitter",
 	"defuser", "bomb", "helmet", "vest", "pouch", "backpack", "kneepad", "boot", "armband",
 	"bathtub", "sink_vanity", "toilet", "ceiling_light", "radiator", "wall_outlet", "wall_switch", "picture_frame",
-	"curtains", "bedside_lamp"]
+	"curtains", "bedside_lamp", "kitchen_base", "kitchen_drawers", "kitchen_sink", "kitchen_wall", "backsplash",
+	"fridge", "counter_clutter", "rug", "books"]
 const MAP_SHOTS := [
 	["exterieur_rue", Vector3(26.0, 9.0, 34.0), Vector3(9.0, 2.5, 8.0)],
 	["exterieur_jardin", Vector3(-6.0, 7.0, -14.0), Vector3(10.0, 2.0, 6.0)],
 	["salon", Vector3(7.2, 1.7, 13.2), Vector3(2.0, 1.0, 8.0)],
 	["cuisine", Vector3(7.0, 1.7, 6.0), Vector3(1.0, 1.0, 1.0)],
+	["cuisine_evier", Vector3(2.6, 1.7, 5.6), Vector3(6.4, 1.0, 0.4)],
+	["bureau", Vector3(6.5, 4.8, 3.0), Vector3(0.5, 4.0, 5.2)],
 	["hall_escalier", Vector3(8.8, 1.7, 13.0), Vector3(13.0, 2.0, 9.5)],
 	["chambre", Vector3(7.0, 4.9, 13.0), Vector3(2.0, 3.6, 8.0)],
 	["garage", Vector3(15.0, 1.8, 13.0), Vector3(18.0, 0.8, 7.0)],
