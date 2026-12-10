@@ -129,6 +129,7 @@ func _map_shots() -> void:
 	cam.current = true
 	for s in MAP_SHOTS:
 		cam.look_at_from_position(s[1], s[2], Vector3.UP)
+		await _frames(45)  # let the auto exposure and the volumetric fog settle
 		await _shot("map_" + s[0])
 	# Decor hung on a wall comes down with the wall behind it.
 	var before: int = house._hung.size()

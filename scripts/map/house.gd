@@ -239,8 +239,26 @@ func _environment() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.92
 	env.adjustment_contrast = 1.12
+	# Light shafts: a thin volumetric fog lit by the sun and lamps (not by the sky, so rooms stay clear)
+	# shows the beams through windows and breaches, and a soft haze outside.
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.012
+	env.volumetric_fog_albedo = Color(0.86, 0.88, 0.9)
+	env.volumetric_fog_anisotropy = 0.6
+	env.volumetric_fog_length = 48.0
+	env.volumetric_fog_ambient_inject = 0.0
+	env.volumetric_fog_sky_affect = 0.25
 	var we := WorldEnvironment.new()
 	we.environment = env
+	# The eye adapts: dim rooms open up, the outside glares through windows, then settles.
+	var eye := CameraAttributesPractical.new()
+	eye.auto_exposure_enabled = true
+	eye.auto_exposure_scale = 0.4
+	eye.auto_exposure_speed = 1.0
+	# Average luminance clamped to [min, max] * 0.00125: at most x1.5 brighter, x0.77 darker than the manual exposure.
+	eye.auto_exposure_min_sensitivity = 215.0
+	eye.auto_exposure_max_sensitivity = 415.0
+	we.camera_attributes = eye
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
