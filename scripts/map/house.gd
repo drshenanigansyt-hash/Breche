@@ -10,6 +10,10 @@ const INT_T := 0.2
 const PANEL := 2.0
 const DOOR_H := 2.2
 const SLAB_SHADER := preload("res://scripts/map/slab.gdshader")
+## Room finishes: glazed tiles up to a height [m, colour], striped wallpaper.
+const ROOM_TILES := {"Salle de bain": [2.0, Color(0.78, 0.85, 0.87)], "Buanderie": [1.3, Color(0.9, 0.89, 0.86)],
+	"Cuisine": [0.0, Color.WHITE]}
+const ROOM_PAPER := ["Chambre parentale", "Chambre d'enfant", "Salle à manger"]
 
 ## name -> [floor, Rect2(x, z, w, d), floor texture]
 const ROOMS := {
@@ -593,6 +597,11 @@ func _make_panel(fl: int, axis: String, fixed: float, a: float, b: float, t: flo
 	var tints := [Color(1.0, 0.97, 0.92), Color(0.86, 0.9, 0.95), Color(0.95, 0.9, 0.82), Color(0.9, 0.95, 0.88)]
 	style["tint_a"] = tints[absi(room_front.hash()) % tints.size()]
 	style["tint_b"] = tints[absi(room_back.hash()) % tints.size()]
+	for side: Array in [["a", room_front], ["b", room_back]]:
+		var tiles: Array = ROOM_TILES.get(side[1], [0.0, Color.WHITE])
+		style["tile_h_" + side[0]] = tiles[0]
+		style["tile_tint_" + side[0]] = tiles[1]
+		style["paper_" + side[0]] = 1.0 if side[1] in ROOM_PAPER else 0.0
 	if exterior:
 		if ROOMS.has(room_front):
 			style["b"] = "red_brick_03"

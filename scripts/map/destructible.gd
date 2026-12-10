@@ -112,6 +112,9 @@ func setup(p_kind: Kind, w: float, h: float, t: float, cell: float, openings: Ar
 		_mat.set_shader_parameter("arm_" + pair[0], Assets.tex(pair[1], "arm"))
 	_mat.set_shader_parameter("tint_a", style.get("tint_a", Color.WHITE))
 	_mat.set_shader_parameter("tint_b", style.get("tint_b", Color.WHITE))
+	for key: String in ["tile_h_a", "tile_h_b", "tile_tint_a", "tile_tint_b", "paper_a", "paper_b"]:
+		if style.has(key):
+			_mat.set_shader_parameter(key, style[key])
 	_mat.set_shader_parameter("scale_a", style.get("scale_a", 0.5))
 	_mat.set_shader_parameter("scale_b", style.get("scale_b", 0.5))
 	_mat.set_shader_parameter("scale_r", 0.6)

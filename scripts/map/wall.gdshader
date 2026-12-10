@@ -21,6 +21,13 @@ uniform float half_depth = 0.1;
 uniform float course_height = 0.25;
 // 0 = not reinforced, 1 = front face is metal, -1 = back face is metal.
 uniform float reinforced = 0.0;
+// Room finishes per side: height of a glazed tile band (0: none), its colour, and wallpaper stripes.
+uniform float tile_h_a = 0.0;
+uniform float tile_h_b = 0.0;
+uniform vec3 tile_tint_a : source_color = vec3(0.86);
+uniform vec3 tile_tint_b : source_color = vec3(0.86);
+uniform float paper_a = 0.0;
+uniform float paper_b = 0.0;
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -109,6 +116,34 @@ void fragment() {
 			// Broken edges: rough, darker core.
 			alb *= 0.62;
 			arm.g = 0.95;
+		}
+	}
+	if (COLOR.g < 0.5 && !metal && abs(facing) > 0.5) {
+		bool side_a = facing > 0.5;
+		float band = side_a ? tile_h_a : tile_h_b;
+		// Along the wall in world space, so the pattern runs on across the ~2 m panels.
+		float along = dot(wpos, normalize(cross(vec3(0.0, 1.0, 0.0), front_dir)));
+		if (wall_point.y < band) {
+			// Glazed 20 cm tiles: grout joints, a slight tone change per tile, a glossy face.
+			vec2 t = vec2(along, wall_point.y) / 0.2;
+			vec2 f = abs(fract(t) - 0.5);
+			float tile = smoothstep(0.488, 0.474, max(f.x, f.y));
+			float tone = fract(sin(dot(floor(t), vec2(12.9898, 78.233))) * 43758.5453);
+			vec3 glaze = (side_a ? tile_tint_a : tile_tint_b) * mix(0.94, 1.03, tone);
+			alb = mix(vec3(0.50, 0.49, 0.46), glaze, tile);
+			nrm = mix(vec3(0.5, 0.5, 1.0), nrm, 0.15);
+			arm = vec3(mix(0.55, 1.0, tile), mix(0.85, 0.1, tile), 0.0);
+		} else if ((side_a ? paper_a : paper_b) > 0.0) {
+			// Wallpaper: wide two-tone stripes with a fine pinstripe, the plaster grain under it.
+			float st = fract(along / 0.16);
+			float wide = smoothstep(0.0, 0.015, st) * smoothstep(0.5, 0.485, st);
+			float pin = smoothstep(0.01, 0.0, abs(st - 0.75));
+			alb *= mix(0.84, 1.05, wide) * (1.0 - 0.22 * pin);
+			nrm = mix(vec3(0.5, 0.5, 1.0), nrm, 0.4);
+		}
+		if (band > 0.0 && abs(wall_point.y - band) < 0.015) {
+			alb = vec3(0.62, 0.62, 0.6);  // trim on top of the tiles
+			arm.g = 0.3;
 		}
 	}
 	if (COLOR.r > 0.0 && COLOR.g < 0.5 && !metal) {
