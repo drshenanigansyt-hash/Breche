@@ -11,6 +11,8 @@ uniform float scale_top = 0.5;
 uniform float scale_bottom = 0.4;
 uniform vec3 tint_top : source_color = vec3(1.0);
 uniform float ground_variation = 0.0;
+// Ceilings: white matte paint over the plaster texture (0: raw texture).
+uniform float paint_bottom = 0.0;
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -38,6 +40,9 @@ void fragment() {
 		alb = texture(albedo_bottom, u).rgb * 1.1;
 		nrm = texture(normal_bottom, u).rgb;
 		arm = texture(arm_bottom, u).rgb;
+		alb = mix(alb, vec3(0.80, 0.79, 0.76) * mix(0.97, 1.02, alb.g), paint_bottom);
+		nrm = mix(nrm, vec3(0.5, 0.5, 1.0), paint_bottom * 0.6);
+		arm.g = mix(arm.g, 0.92, paint_bottom);
 	}
 	ALBEDO = alb;
 	NORMAL_MAP = nrm;

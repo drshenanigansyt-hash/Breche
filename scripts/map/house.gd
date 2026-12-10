@@ -353,6 +353,7 @@ func _slab_mat(top: String, bottom: String, top_scale := 0.5, tint := Color.WHIT
 	m.set_shader_parameter("scale_top", top_scale)
 	m.set_shader_parameter("scale_bottom", 0.4)
 	m.set_shader_parameter("tint_top", tint)
+	m.set_shader_parameter("paint_bottom", 0.8 if bottom == "plastered_wall_04" else 0.0)
 	_slab_mats[key] = m
 	return m
 
@@ -491,7 +492,7 @@ func _floors() -> void:
 	for h in HATCHES:
 		var rect: Rect2 = h
 		var d := Destructible.new()
-		d.setup(Destructible.Kind.FLOOR, rect.size.x, rect.size.y, 0.2, 0.25, [], {"a": "plastered_wall_04", "b": "laminate_floor_02", "scale_b": 0.45})
+		d.setup(Destructible.Kind.FLOOR, rect.size.x, rect.size.y, 0.2, 0.25, [], {"a": "plastered_wall_04", "tint_a": Color(1.45, 1.43, 1.37), "b": "laminate_floor_02", "scale_b": 0.45})
 		d.transform = Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0)), Vector3(rect.position.x, 3.1, rect.position.y))
 		var below := room_at(Vector3(rect.get_center().x, 0.5, rect.get_center().y))
 		var above := room_at(Vector3(rect.get_center().x, 3.5, rect.get_center().y))
