@@ -370,6 +370,7 @@ func _ground() -> void:
 	grass_mat.set_shader_parameter("ground_variation", 0.17)
 	for r in grass:
 		_box(Vector3(r.get_center().x, -0.25, r.get_center().y), Vector3(r.size.x, 0.5, r.size.y), grass_mat)
+	_grass_tufts(grass)
 	_box(Vector3(street.get_center().x, -0.24, street.get_center().y), Vector3(street.size.x, 0.5, street.size.y), _slab_mat("clean_asphalt", "clean_asphalt", 0.2))
 	var concrete := _slab_mat("garage_floor", "garage_floor", 0.3)
 	for r in [walk, drive, path]:
@@ -408,6 +409,64 @@ func _ground() -> void:
 		var mid := (a + c) * 0.5
 		var size := Vector3(maxf(absf(c.x - a.x), 0.1), 1.6, maxf(absf(c.y - a.y), 0.1))
 		_box(Vector3(mid.x, 0.8, mid.y), size, planks)
+
+
+## Grass tufts on the lawns around the house: blade clusters in one MultiMesh per 8 m chunk, no collision
+## (the navmesh reads static colliders only), no shadows, hidden past 40 m. Seeded: the same every match.
+const TUFT_AREA := Rect2(-14, -22, 48, 62)
+const TUFT_DENSITY := 3.5
+
+
+func _grass_tufts(areas: Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 9:
+		var a := rng.randf() * TAU
+		var dir := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-dir.z, 0, dir.x) * rng.randf_range(0.008, 0.014)
+		var base := Vector3(rng.randf_range(-0.08, 0.08), -0.01, rng.randf_range(-0.08, 0.08))
+		var tip := base + dir * rng.randf_range(0.03, 0.09) + Vector3(0, rng.randf_range(0.1, 0.22), 0)
+		# Both windings, each lit with an upward normal (a culled-off back face would flip it down and go black).
+		for w in [-1.0, 1.0]:
+			st.set_normal(Vector3.UP)
+			st.set_color(Color(0.2, 0.25, 0.1))
+			st.add_vertex(base - side * w)
+			st.add_vertex(base + side * w)
+			st.set_color(Color(0.43, 0.49, 0.21))
+			st.add_vertex(tip)
+	var mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.9
+	mesh.surface_set_material(0, mat)
+	var chunks := {}
+	for r: Rect2 in areas:
+		var area := r.intersection(TUFT_AREA)
+		if area.get_area() <= 0.0:
+			continue
+		for i in int(area.get_area() * TUFT_DENSITY):
+			var p := Vector2(rng.randf_range(area.position.x, area.end.x), rng.randf_range(area.position.y, area.end.y))
+			var key := Vector2i(floori(p.x / 8.0), floori(p.y / 8.0))
+			if not chunks.has(key):
+				chunks[key] = []
+			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4))
+			(chunks[key] as Array).append(Transform3D(basis, Vector3(p.x, 0.0, p.y)))
+	for key: Vector2i in chunks:
+		var xfs: Array = chunks[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, xfs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = 40.0
+		add_child(mmi)
 
 
 func _floors() -> void:
