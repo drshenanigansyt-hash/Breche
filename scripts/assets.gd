@@ -113,7 +113,7 @@ func apply_volume() -> void:
 func tex(id: String, map: String) -> Texture2D:
 	var key := id + "/" + map
 	if not _textures.has(key):
-		_textures[key] = load("%stextures/%s/%s_%s_1k.jpg" % [PH, id, id, map])
+		_textures[key] = load("%stextures/%s/%s_%s_2k.jpg" % [PH, id, id, map])
 	return _textures[key]
 
 
