@@ -22,7 +22,6 @@ var rows := 1
 var cell_w := 0.25
 var cell_h := 0.25
 var hp := PackedFloat32Array()
-var owner_ids := PackedInt32Array()
 var max_cell_hp := 3.0
 var reinforceable := false
 var reinforced := false
@@ -35,6 +34,8 @@ var nav_holes: Array = []  # [x_start, x_end] runs already linked for navigation
 var floor_opened := false
 
 var _skin: MeshInstance3D
+var _collider: CollisionShape3D
+var _surface: ConcavePolygonShape3D
 var _skin_dirty := false
 var _mat: ShaderMaterial
 var _alive := 0
@@ -75,10 +76,7 @@ func setup(p_kind: Kind, w: float, h: float, t: float, cell: float, openings: Ar
 			collision_layer = Assets.L_WORLD
 	add_to_group("destructible")
 
-	var box := BoxShape3D.new()
-	box.size = Vector3(cell_w, cell_h, t)
 	hp.resize(cols * rows)
-	owner_ids.resize(cols * rows)
 	for r in rows:
 		for c in cols:
 			var i := r * cols + c
@@ -90,14 +88,17 @@ func setup(p_kind: Kind, w: float, h: float, t: float, cell: float, openings: Ar
 					break
 			if open:
 				hp[i] = -1.0
-				owner_ids[i] = -1
 				continue
 			hp[i] = max_cell_hp
-			var oid := create_shape_owner(self)
-			shape_owner_add_shape(oid, box)
-			shape_owner_set_transform(oid, Transform3D(Basis(), center))
-			owner_ids[i] = oid
 			_alive += 1
+	# Collision is the drawn surface itself, rebuilt with it: rays, vision, grenades and movement
+	# meet exactly what is on screen. The cells stay the damage model.
+	_surface = ConcavePolygonShape3D.new()
+	_surface.backface_collision = true
+	_collider = CollisionShape3D.new()
+	_collider.name = "WallCollision"
+	_collider.shape = _surface
+	add_child(_collider)
 	_skin = MeshInstance3D.new()
 	_skin.name = "WallSkin"
 	add_child(_skin)
@@ -125,10 +126,23 @@ func _ready() -> void:
 	_mat.set_shader_parameter("front_dir", global_transform.basis.z.normalized())
 
 
+func noise_seed() -> float:
+	return position.x * 1.37 + position.y * 2.9 + position.z * 0.71
+
+
 func _rebuild_skin() -> void:
 	_skin_dirty = false
-	var noise_seed := position.x * 1.37 + position.y * 2.9 + position.z * 0.71
-	_skin.mesh = SKIN.new().build(hp, cols, rows, Vector2(cell_w, cell_h), thickness, noise_seed, int(kind), metal_side) if _alive > 0 else null
+	var skin := SKIN.new()
+	_skin.mesh = skin.build(hp, cols, rows, Vector2(cell_w, cell_h), thickness, noise_seed(), int(kind), metal_side) if _alive > 0 else null
+	_collider.disabled = skin.solid_faces.is_empty()
+	if not _collider.disabled:
+		_surface.set_faces(skin.solid_faces)
+
+
+## Rebuilds the surface and its collision now if cells changed (charges and blasts don't wait a frame).
+func _flush_skin() -> void:
+	if _skin_dirty:
+		_rebuild_skin()
 
 
 func cell_center(i: int) -> Vector3:
@@ -160,6 +174,10 @@ func bullet_hit(p: Vector3, dir: Vector3, damage: float, surface_normal := Vecto
 		return false
 	var local := to_local(p + dir.normalized() * 0.02)
 	var i := cell_at_local(local)
+	if hp[i] <= 0.0:
+		i = _solid_near(local)  # a drawn edge sticking into a hole belongs to the nearest standing cell
+		if i < 0:
+			return true
 	if hp[i] > 0.0:
 		# Part of the hit cracks the cells around it, so a burst in one spot opens one bigger hole.
 		var broken: Array = []
@@ -220,6 +238,7 @@ func cut(world_center: Vector3, half_w: float, half_h: float, hard := false) -> 
 		if hard and reinforced:
 			Assets.play3d("debris_metal", world_center, 2.0, 50.0)
 		_remove_cells(hit, world_center, global_transform.basis.z)
+		_flush_skin()
 	return hit.size()
 
 
@@ -247,12 +266,31 @@ func blast(world_center: Vector3, radius: float) -> int:
 			hit.append(i)
 	if not hit.is_empty():
 		_remove_cells(hit, world_center, global_transform.basis.z)
+		_flush_skin()
 	return hit.size()
 
 
 ## Smooth noise around a hole (about +-0.15), so its outline is irregular without notches.
 static func _ragged(angle: float, phase: Vector3) -> float:
 	return 0.07 * sin(2.0 * angle + phase.x) + 0.05 * sin(5.0 * angle + phase.y) + 0.03 * sin(9.0 * angle + phase.z)
+
+
+func _solid_near(local: Vector3) -> int:
+	var cx := clampi(floori(local.x / cell_w), 0, cols - 1)
+	var cy := clampi(floori(local.y / cell_h), 0, rows - 1)
+	var best := -1
+	var best_d := INF
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var x := cx + dx
+			var y := cy + dy
+			if x < 0 or y < 0 or x >= cols or y >= rows or hp[y * cols + x] <= 0.0:
+				continue
+			var d := Vector2((x + 0.5) * cell_w - local.x, (y + 0.5) * cell_h - local.y).length_squared()
+			if d < best_d:
+				best_d = d
+				best = y * cols + x
+	return best
 
 
 func _next_to_hole(i: int) -> bool:
@@ -301,7 +339,7 @@ func _remove_cells(indices: Array, fx_pos: Vector3, fx_normal: Vector3) -> void:
 		indices.append_array(disconnected)
 	if not _skin_dirty:
 		_skin_dirty = true
-		_rebuild_skin.call_deferred()
+		_flush_skin.call_deferred()
 	if kind == Kind.BARRICADE and intact_ratio() < 0.35 and _alive > 0:
 		destroy_all()
 		return
@@ -321,7 +359,6 @@ func _remove_cells(indices: Array, fx_pos: Vector3, fx_normal: Vector3) -> void:
 
 func _open_cell(i: int) -> void:
 	hp[i] = 0.0
-	shape_owner_set_disabled(owner_ids[i], true)
 	_alive -= 1
 	for mark in _impact_marks.get(i, []):
 		if is_instance_valid(mark):

@@ -36,6 +36,8 @@ var kind := 0
 var metal_side := 0.0
 var modes := PackedInt32Array()
 var broken := false
+## Triangles of the drawn surface without the studs: the wall's collision (see Destructible).
+var solid_faces := PackedVector3Array()
 var verts := PackedVector3Array()
 var norms := PackedVector3Array()
 var colors := PackedColorArray()
@@ -69,6 +71,7 @@ func build(p_hp: PackedFloat32Array, p_cols: int, p_rows: int, p_cell: Vector2, 
 					_full_cell(x, y)
 				-1:
 					_mixed_cell(x, y)
+	solid_faces = verts.duplicate()
 	if kind == 0 and broken:
 		_studs()
 	if verts.is_empty():

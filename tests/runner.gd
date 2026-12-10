@@ -188,6 +188,7 @@ func _destruction_test() -> void:
 	await _frames(4)
 	if panel.walkable_holes().is_empty():
 		push_error("destruction: full-height breach was not recognized for navigation")
+	await _check_precision(panel)
 	await get_tree().create_timer(4.0).timeout  # dust settles before the capture
 	await _shot("reprise_breach_plaster")
 
@@ -206,6 +207,44 @@ func _destruction_test() -> void:
 	print("DESTRUCTION: impact, collision, unsupported cells, navigation and reinforcement checked")
 	house.queue_free()
 	await _frames(4)
+
+
+## Rays straight through the wall must stop exactly where the drawn wall is solid and pass where it
+## is open (points 10 cm or more from the outline, past the broken layers). Studs are drawn only.
+func _check_precision(panel: Destructible) -> void:
+	await get_tree().physics_frame
+	var probe = Destructible.SKIN.new()
+	probe.build(panel.hp, panel.cols, panel.rows, Vector2(panel.cell_w, panel.cell_h), panel.thickness,
+		panel.noise_seed(), int(panel.kind), panel.metal_side)
+	var space := get_world_3d().direct_space_state
+	var rays := 0
+	var wrong := 0
+	var grid_wrong := 0
+	var x := 0.04
+	while x < panel.width:
+		var y := 0.04
+		while y < panel.height:
+			var p := Vector2(x, y)
+			var f: float = probe._field(p)
+			var solid := f > 0.6  # inside the drawn outline: the front face is there
+			var clear := f < 0.1
+			for k in 8:
+				if clear and probe._field(p + Vector2.from_angle(k * PI / 4.0) * 0.1) >= 0.1:
+					clear = false
+			if solid or clear:
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+					panel.to_global(Vector3(x, y, 1.0)), panel.to_global(Vector3(x, y, -1.0)), Assets.L_WORLD))
+				var blocked: bool = not hit.is_empty() and hit.collider == panel
+				rays += 1
+				if blocked != solid:
+					wrong += 1
+				if (panel.hp[panel.cell_at_local(Vector3(x, y, 0))] > 0.0) != solid:
+					grid_wrong += 1
+			y += 0.04
+		x += 0.04
+	print("PRECISION: %d rays, %d off the drawn wall (the 25 cm cells would get %d wrong)" % [rays, wrong, grid_wrong])
+	if rays < 1000 or wrong > 0:
+		push_error("destruction: collision does not match the drawn wall")
 
 
 func _rappel_test() -> void:
