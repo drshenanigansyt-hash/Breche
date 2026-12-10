@@ -225,6 +225,11 @@ func _environment() -> void:
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.65
+	# Light bounced between nearby surfaces on screen: sunlit floors tint walls and ceilings.
+	# Screen space only, so it follows breaches and destroyed walls.
+	env.ssil_enabled = true
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 1.4
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.fog_enabled = true
@@ -1046,6 +1051,30 @@ func _lights() -> void:
 		l.position = Vector3(c.x, c.y + WALL_H - 0.125, c.z)
 		l.rotation_degrees.x = -90.0
 		add_child(l)
+		# Indoor ambient: the room's own light colour instead of the sky, so ceilings and corners
+		# facing away from the lamp are not black. Also gives floors box-projected reflections.
+		var probe := ReflectionProbe.new()
+		probe.size = Vector3(rect.size.x, WALL_H, rect.size.y)
+		probe.position = Vector3(c.x, c.y + WALL_H * 0.5, c.z)
+		probe.interior = true
+		probe.box_projection = true
+		probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		probe.ambient_color = l.light_color.lerp(Color.WHITE, 0.5)
+		probe.ambient_color_energy = 1.1
+		probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		add_child(probe)
+		# Light the lamp throws back from the floor: a soft unshadowed spot aimed at the ceiling,
+		# brightest above the lit floor, as a real room would look.
+		var bounce := SpotLight3D.new()
+		bounce.light_color = l.light_color
+		bounce.light_energy = l.light_energy * 0.5
+		bounce.light_specular = 0.0
+		bounce.spot_range = WALL_H * 2.5
+		bounce.spot_angle = 80.0
+		bounce.spot_angle_attenuation = 1.0
+		bounce.position = Vector3(c.x, c.y + 0.1, c.z)
+		bounce.rotation_degrees.x = 90.0
+		add_child(bounce)
 	for p in [Vector3(1.0, 5.0, 21.0), Vector3(21.0, 5.0, 21.0)]:
 		var s := OmniLight3D.new()
 		s.light_color = Color(1.0, 0.85, 0.6)
