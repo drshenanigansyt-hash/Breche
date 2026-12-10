@@ -10,6 +10,7 @@ signal changed
 const WALL_SHADER := preload("res://scripts/map/wall.gdshader")
 const SKIN := preload("res://scripts/map/wall_skin.gd")
 const SUPPORT_NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+const BULLET_SPLASH := 0.3  # share of a bullet's damage taken by the four cells around the hit
 const MAX_DEBRIS := 36  # static pieces left on the floor and on the rim, per wall
 
 var kind: Kind = Kind.WALL
@@ -160,8 +161,19 @@ func bullet_hit(p: Vector3, dir: Vector3, damage: float, surface_normal := Vecto
 	var local := to_local(p + dir.normalized() * 0.02)
 	var i := cell_at_local(local)
 	if hp[i] > 0.0:
+		# Part of the hit cracks the cells around it, so a burst in one spot opens one bigger hole.
+		var broken: Array = []
+		for side: Vector2i in SUPPORT_NEIGHBORS:
+			var x := i % cols + side.x
+			var y := floori(float(i) / cols) + side.y
+			if x < 0 or y < 0 or x >= cols or y >= rows or hp[y * cols + x] <= 0.0:
+				continue
+			hp[y * cols + x] -= damage * BULLET_SPLASH
+			if hp[y * cols + x] <= 0.0:
+				hp[y * cols + x] = 0.001
+				broken.append(y * cols + x)
 		if hp[i] <= damage:
-			_remove_cells([i], p, -dir)
+			broken.append(i)
 		else:
 			hp[i] -= damage
 			var n := surface_normal if surface_normal != Vector3.ZERO else -dir
@@ -169,6 +181,8 @@ func bullet_hit(p: Vector3, dir: Vector3, damage: float, surface_normal := Vecto
 			marks.append(Effects.bullet_hole(p, n, self, debris_kind))
 			_impact_marks[i] = marks
 			Effects.burst(p, n, debris_color, 3, 0.026, false, debris_kind)
+		if not broken.is_empty():
+			_remove_cells(broken, p, -dir)
 	return true
 
 
@@ -179,16 +193,28 @@ func cut(world_center: Vector3, half_w: float, half_h: float, hard := false) -> 
 		_spark(world_center, global_transform.basis.z)
 		return 0
 	var lc := to_local(world_center)
+	# Wall charges keep a hidden walkable core (0.8 m wide, floor to 1.9 m) inside a taller oval.
+	var passage := half_h >= 0.9
+	# Large enough that the core always stays inside, even where the outline dips.
+	var a := maxf(half_w * (1.1 if passage else 1.05), cell_w * 0.5)
+	var b := maxf(half_h * (1.3 if passage else 1.0), cell_h * 0.5)
+	var power := 2.2 if passage else 2.0
+	var phase := Vector3(randf(), randf(), randf()) * TAU
+	var rough := 0.6 if hard else 1.0
 	var hit: Array = []
 	for i in hp.size():
 		if hp[i] <= 0.0:
 			continue
 		var cc := cell_center(i)
-		var dx := absf(cc.x - lc.x) / maxf(half_w, cell_w * 0.5)
-		var dy := absf(cc.y - lc.y) / maxf(half_h, cell_h * 0.5)
-		var contour := maxf(dx, dy) + (0.03 if hard else 0.23) * minf(dx, dy)
-		var clear_core := dx <= 0.80 and dy <= 0.99
-		if clear_core or contour < 1.0 + _edge_variation(i) * (0.042 if hard else 0.14):
+		var dx := (cc.x - lc.x) / a
+		var dy := (cc.y - lc.y + (0.05 if passage else 0.0)) / b
+		var reach := 1.05 + _ragged(atan2(dy, dx), phase) * rough
+		if not passage and _next_to_hole(i):
+			reach *= 1.25  # small holes grow into the ones already there
+		var inside := pow(absf(dx), power) + pow(absf(dy), power) <= pow(reach, power)
+		if passage and absf(cc.x - lc.x) <= 0.4 and cc.y < lc.y + 0.95 and cc.y > lc.y - half_h - 0.2:
+			inside = true
+		if inside:
 			hit.append(i)
 	if not hit.is_empty():
 		if hard and reinforced:
@@ -205,17 +231,37 @@ func blast(world_center: Vector3, radius: float) -> int:
 	if absf(lc.z) > radius:
 		return 0
 	var r := sqrt(radius * radius - lc.z * lc.z)
+	var phase := Vector3(randf(), randf(), randf()) * TAU
 	var hit: Array = []
 	for i in hp.size():
-		if hp[i] > 0.0 and Vector2(cell_center(i).x - lc.x, cell_center(i).y - lc.y).length() <= r * (1.0 + 0.17 * _edge_variation(i)):
+		if hp[i] <= 0.0:
+			continue
+		var off := Vector2(cell_center(i).x - lc.x, cell_center(i).y - lc.y)
+		var t := off.length() / maxf(r * (1.0 + 1.4 * _ragged(off.angle(), phase)), 0.01)
+		if t >= 1.0:
+			continue
+		# Blown out near the centre, cracked (weaker) towards the edge.
+		hp[i] -= max_cell_hp * 3.5 * (1.0 - t)
+		if hp[i] <= 0.0:
+			hp[i] = 0.001
 			hit.append(i)
 	if not hit.is_empty():
 		_remove_cells(hit, world_center, global_transform.basis.z)
 	return hit.size()
 
 
-func _edge_variation(i: int) -> float:
-	return sin(float(i) * 2.71 + position.x * 2.35 + position.z * 1.63)
+## Smooth noise around a hole (about +-0.15), so its outline is irregular without notches.
+static func _ragged(angle: float, phase: Vector3) -> float:
+	return 0.07 * sin(2.0 * angle + phase.x) + 0.05 * sin(5.0 * angle + phase.y) + 0.03 * sin(9.0 * angle + phase.z)
+
+
+func _next_to_hole(i: int) -> bool:
+	for side: Vector2i in SUPPORT_NEIGHBORS:
+		var x := i % cols + side.x
+		var y := floori(float(i) / cols) + side.y
+		if x >= 0 and y >= 0 and x < cols and y < rows and hp[y * cols + x] == 0.0:
+			return true
+	return false
 
 
 func destroy_all() -> void:

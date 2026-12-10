@@ -184,10 +184,11 @@ func _destruction_test() -> void:
 	if panel.hp[island] != 0.0:
 		push_error("destruction: unsupported plaster stayed suspended")
 	panel.cut(Vector3(0.62, 1.05, 0.12), 0.28, 0.35)  # melee-sized hole
-	panel.cut(Vector3(2.65, 0.96, 0.12), 0.74, 1.24)
+	panel.cut(Vector3(2.65, 1.0, 0.12), 0.7, 1.0)  # wall charge size (gadgets.gd)
 	await _frames(4)
 	if panel.walkable_holes().is_empty():
 		push_error("destruction: full-height breach was not recognized for navigation")
+	await get_tree().create_timer(4.0).timeout  # dust settles before the capture
 	await _shot("reprise_breach_plaster")
 
 	var steel := Destructible.new()
@@ -367,7 +368,7 @@ func _play_test(side: int) -> void:
 			print("breach fired: ", fired, " holes=", openings)
 			if fired != "" or openings.is_empty():
 				push_error("play: a wall charge did not leave a traversable opening")
-			await _frames(40)
+			await get_tree().create_timer(4.0).timeout  # let the dust settle so the breach shows
 			p.global_position = out + n * 3.0 + Vector3.UP * 0.05
 			await _shot("play_atk_breach_done")
 		for b: Node in defenders:

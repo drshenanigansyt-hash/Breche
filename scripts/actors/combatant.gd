@@ -315,9 +315,11 @@ func melee() -> void:
 		if d.kind == Destructible.Kind.BARRICADE:
 			d.cut(hit.position, 0.5, 0.8)
 		elif d.kind != Destructible.Kind.EXTERIOR:
-			d.cut(hit.position, 0.28, 0.35)
+			var r := randf_range(0.2, 0.32)  # round hole, grows into a hole already there
+			d.cut(hit.position, r, r * 1.1)
 		else:
-			d.cut(hit.position, 0.15, 0.15)
+			var r := randf_range(0.12, 0.18)
+			d.cut(hit.position, r, r)
 		Assets.play3d("melee_hit", hit.position, 0.0, 30.0)
 	elif col is Node and (col as Node).has_method("bullet_hit"):
 		(col as Node).call("bullet_hit", self, 100.0)
