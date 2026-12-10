@@ -141,6 +141,15 @@ void fragment() {
 			alb *= mix(0.84, 1.05, wide) * (1.0 - 0.22 * pin);
 			nrm = mix(vec3(0.5, 0.5, 1.0), nrm, 0.4);
 		}
+		// Wear: grime rising from the floor, a grey film under the ceiling, damp blooms low on the walls
+		// (fainter on glazed tiles), all from world-space noise so no two walls match.
+		float low = 1.0 - smoothstep(0.0, 0.6, wall_point.y);
+		float high = smoothstep(2.4, 3.0, wall_point.y);
+		float blotch = smoothstep(0.5, 0.8, grain(wpos * 0.8) * 0.65 + grain(wpos * 3.3) * 0.35);
+		float damp = blotch * (1.0 - smoothstep(0.2, 1.5, wall_point.y)) * (wall_point.y < band ? 0.3 : 1.0);
+		float grime = 0.3 * low * mix(0.55, 1.0, grain(wpos * 5.0)) + 0.16 * high + 0.42 * damp;
+		alb *= 1.0 - grime;
+		alb = mix(alb, alb * vec3(0.88, 0.93, 0.8), damp * 0.8);
 		if (band > 0.0 && abs(wall_point.y - band) < 0.015) {
 			alb = vec3(0.62, 0.62, 0.6);  // trim on top of the tiles
 			arm.g = 0.3;
