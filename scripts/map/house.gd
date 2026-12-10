@@ -884,6 +884,20 @@ func _furniture() -> void:
 	_place("toilet", Vector3(19.539, y1, 1.0), 90, true, true)
 	# Palier
 	_place("potted_plant_01", Vector3(8.6, y1, 13.4))
+	# Wardrobes, office chair and screen, floor lamp, bathroom mirror and towel rail.
+	_place("wardrobe", Vector3(5.2, y1, 7.1 + 0.318), 180, true, true)
+	_place("wardrobe", Vector3(13.9 - 0.318, y1, 4.8), 90, true, true)
+	_place("office_chair", Vector3(4.6, y1, 1.75), 10, true, true)
+	_place("monitor", Vector3(4.6, y1 + 0.79, 0.62), 180, false, true)
+	_place("floor_lamp", Vector3(0.55, 0, 7.55), 0, true, true)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.78, 0.52)
+	glow.light_energy = 0.6
+	glow.omni_range = 3.5
+	glow.position = Vector3(0.55, 1.45, 7.55)
+	geo.add_child(glow)
+	_hang("mirror", "x", 0.0, 15.0, y1 + 1.0, 1)
+	_hang("towel_rail", "z", 14.0, 4.6, y1 + 0.9, 1)
 	# Rugs and books.
 	_place("rug", Vector3(3.0, 0.002, 9.4), 0, false, true)
 	_place("rug", Vector3(3.2, y1 + 0.002, 10.6), 0, false, true)
@@ -906,6 +920,7 @@ const HANG := {
 	"radiator": [0.056, 0.566], "wall_outlet": [0.014, 0.086], "wall_switch": [0.018, 0.09],
 	"picture_frame": [0.023, 0.448], "curtains": [0.072, 1.613],
 	"kitchen_wall": [0.188, 0.7], "backsplash": [0.0065, 0.6],
+	"mirror": [0.06, 0.935], "towel_rail": [0.042, 0.513],
 }
 
 ## Kitchen base units [model, position along the wall]: north wall (inner face z = 0.15, sink under the
