@@ -10,6 +10,8 @@ var _theme: Theme
 var _menu_house: House
 var _menu_cam: Camera3D
 var _menu_t := 0.0
+var _gun_icons := {}  # weapon id -> side view texture (rendered once)
+var _icon_root: Node
 var _cfg := {"side": -1, "difficulty": 1}
 var _choice := {}
 var _last_op := {}
@@ -263,7 +265,7 @@ func show_credits(back: Callable) -> void:
 	v.add_child(_label("CRÉDITS", 40, ACCENT))
 	v.add_child(_label("Brèche : jeu original, fait avec Godot 4.", 17))
 	v.add_child(_label("Modèles 3D, textures et ciel : Poly Haven (CC0).", 17))
-	v.add_child(_label("Armes, personnages et animations : Quaternius (CC0) : Ultimate Gun Pack, Universal Base Characters, Universal Animation Library.", 17))
+	v.add_child(_label("Opérateurs, animations, armes, bras, gadgets, effets et décor : modélisés dans Blender par les scripts du projet (tools/blender/).", 17))
 	v.add_child(_label("Sons : générés par le projet (tools/gen_sounds.py).", 17))
 	_space(v, 10)
 	v.add_child(_button("Retour", back))
@@ -345,12 +347,29 @@ func _show_select() -> void:
 	var opts: Array = []
 	for wid in op.primaries:
 		opts.append([Catalog.WEAPONS[wid].name, wid])
-	mid.add_child(_choices(opts, _choice.primary, func(x):
+	var weapons := _choices(opts, _choice.primary, func(x):
 		_choice.primary = x
-		_show_select()))
+		_show_select())
+	for i in weapons.get_child_count():
+		var wb := weapons.get_child(i) as Button
+		wb.icon = _gun_icon(op.primaries[i])
+		wb.expand_icon = true
+		wb.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		wb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wb.custom_minimum_size = Vector2(220, 112)
+	mid.add_child(weapons)
 	var w: Dictionary = Catalog.WEAPONS[_choice.primary]
 	mid.add_child(_label("Dégâts %d  ·  Cadence %d coups/min  ·  Chargeur %d  ·  %s" % [w.damage * (w.pellets if w.pellets > 1 else 1), w.rpm, w.mag, "automatique" if w.auto else "coup par coup"], 15, Color(1, 1, 1, 0.75)))
-	mid.add_child(_label("Arme secondaire : %s" % Catalog.WEAPONS[op.secondaries[0]].name, 15, Color(1, 1, 1, 0.75)))
+	var sec := HBoxContainer.new()
+	sec.add_theme_constant_override("separation", 10)
+	var pic := TextureRect.new()
+	pic.texture = _gun_icon(op.secondaries[0])
+	pic.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.custom_minimum_size = Vector2(0, 50)
+	sec.add_child(pic)
+	sec.add_child(_label("Arme secondaire : %s" % Catalog.WEAPONS[op.secondaries[0]].name, 15, Color(1, 1, 1, 0.75), false))
+	mid.add_child(sec)
 	# Spawn or site.
 	var right := _panel_at(s, Rect2(1150, 120, 410, 640))
 	if side == Catalog.Side.ATTACK:
@@ -374,6 +393,61 @@ func _show_select() -> void:
 
 func _bars(n: int) -> String:
 	return "%d/3" % n
+
+
+## Side view of a weapon model, rendered once in its own small world and kept for later screens.
+func _gun_icon(weapon_id: String) -> Texture2D:
+	if _gun_icons.has(weapon_id):
+		return _gun_icons[weapon_id]
+	if _icon_root == null:
+		_icon_root = Node.new()
+		_icon_root.name = "GunIcons"
+		add_child(_icon_root)
+	var vp := SubViewport.new()
+	vp.size = Vector2i(384, 144)
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_icon_root.add_child(vp)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.78, 0.82)
+	env.ambient_light_energy = 0.7
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, 60, 0)  # from above, on the camera side
+	sun.light_energy = 1.6
+	vp.add_child(sun)
+	var gun := Assets.gun(weapon_id)
+	vp.add_child(gun)
+	# Fit an orthographic camera on the model's bounds, looking at its right side (barrel to the right).
+	var box := AABB()
+	var first := true
+	for n in gun.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var b := mi.global_transform * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	# Texture as wide as the model needs (a pistol gets a narrower one than a rifle).
+	var aspect := clampf(box.size.z / maxf(box.size.y, 0.01), 1.2, 2.67)
+	vp.size = Vector2i(roundi(144 * aspect), 144)
+	cam.size = maxf(box.size.y, box.size.z / aspect) * 1.12
+	vp.add_child(cam)
+	var center := box.get_center()
+	cam.look_at_from_position(center + Vector3(box.size.x + 1.0, 0, 0), center, Vector3.UP)
+	cam.near = 0.05
+	cam.far = box.size.x + 3.0
+	cam.current = true
+	var tex: Texture2D = vp.get_texture()
+	_gun_icons[weapon_id] = tex
+	return tex
 
 
 func _ready_round() -> void:
