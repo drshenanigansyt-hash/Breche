@@ -3,10 +3,15 @@ extends RefCounted
 ## coarse grid: only the visible surface follows a smoothed field, sampled SUB times per cell side
 ## (marching squares). Cells far from any break stay one quad per face, so intact walls cost the same.
 
-## Depth stops of a fracture (fraction of half the thickness) and how far each one sticks out past the
-## face outline (metres for a 0.2 m wall): paint skin, backing, then a ragged core.
+## Floors and barricades: depth stops of a fracture (fraction of half the thickness) and how far each
+## one sticks out past the face outline (metres for a 0.2 m wall). Walls use stepped layers (_steps).
 const DEPTHS := [-1.0, -0.83, -0.63, 0.0, 0.63, 0.83, 1.0]
 const SPALL := [0.0, 0.012, 0.028, 0.044, 0.028, 0.012, 0.0]
+## Interior wall studs, on the timber bands that wall.gdshader paints in the core.
+const STUD_STEP := 1.0 / 2.6
+const STUD_START := 0.2 / 2.6
+const STUD_HALF := 0.024
+const WOOD := Color(1, 1, 0)
 const SUB := 4
 ## Outline roughness in field units. Below 0.5, so intact and open areas never flip.
 const NOISE := 0.3
@@ -26,14 +31,22 @@ var spall_scale := 1.0
 var nx := 1
 var samples := PackedFloat32Array()
 var dirs := {}
+var profiles := {}
+var kind := 0
+var metal_side := 0.0
+var modes := PackedInt32Array()
+var broken := false
 var verts := PackedVector3Array()
 var norms := PackedVector3Array()
 var colors := PackedColorArray()
 var uvs := PackedVector2Array()
 
 
-func build(p_hp: PackedFloat32Array, p_cols: int, p_rows: int, p_cell: Vector2, thickness: float, noise_seed := 0.0) -> ArrayMesh:
+func build(p_hp: PackedFloat32Array, p_cols: int, p_rows: int, p_cell: Vector2, thickness: float, noise_seed := 0.0,
+		p_kind := 0, p_metal_side := 0.0) -> ArrayMesh:
 	hp = p_hp
+	kind = p_kind
+	metal_side = p_metal_side
 	cols = p_cols
 	rows = p_rows
 	cell = p_cell
@@ -43,15 +56,21 @@ func build(p_hp: PackedFloat32Array, p_cols: int, p_rows: int, p_cell: Vector2, 
 	nx = cols * SUB + 1
 	samples.resize(nx * (rows * SUB + 1))
 	samples.fill(INF)
+	modes.resize(cols * rows)
 	for y in rows:
 		for x in cols:
-			if _state(x, y) < 0:
-				continue
-			match _around(x, y):
+			var mode := -2
+			if _state(x, y) >= 0:
+				mode = _around(x, y)
+				broken = broken or mode != 1
+			modes[y * cols + x] = mode
+			match mode:
 				1:
 					_full_cell(x, y)
 				-1:
 					_mixed_cell(x, y)
+	if kind == 0 and broken:
+		_studs()
 	if verts.is_empty():
 		return null
 	var arrays := []
@@ -257,24 +276,169 @@ func _frame(a: Vector2, b: Vector2, n: Vector2i) -> void:
 	_quad(Vector3(a.x, a.y, -half), Vector3(b.x, b.y, -half), Vector3(b.x, b.y, half), Vector3(a.x, a.y, half), normal, Color.BLACK)
 
 
-## Fracture wall under an outline segment a -> b (solid on the left): layered, the core sticking out.
+## Fracture wall under an outline segment a -> b (solid on the left), one strip per layer: layers that
+## break at different depths leave ledges facing the room.
 func _cut(a: Vector2, b: Vector2) -> void:
 	var d := b - a
 	if d.length_squared() < 0.0000001:
 		return
-	var normal := Vector3(d.y, -d.x, 0).normalized()
+	var out := Vector3(d.y, -d.x, 0).normalized()
+	var pa := _profile(a)
+	var pb := _profile(b)
+	for k in pa.size() - 1:
+		var dz := pa[k + 1].z - pa[k].z + pb[k + 1].z - pb[k].z
+		var grow := (pa[k + 1] - pa[k] + pb[k + 1] - pb[k]).dot(out)
+		var normal := out * dz - Vector3(0, 0, grow)
+		if normal.length_squared() < 0.00000001:
+			continue
+		var color := SKIN if maxf(absf(pa[k].z), absf(pa[k + 1].z)) > 0.7 * half else CORE
+		_quad(pa[k], pb[k], pb[k + 1], pa[k + 1], normal, color)
+	if metal_side != 0.0:
+		_flap(a, b, out)
+
+
+## Fracture points of one outline point, from the back face to the front face.
+func _profile(p: Vector2) -> PackedVector3Array:
+	if profiles.has(p):
+		return profiles[p]
+	var dir := _spall_dir(p)
+	var pts := PackedVector3Array()
+	for s: Vector2 in _steps(p):
+		var o := s.y * spall_scale
+		pts.append(Vector3(p.x + dir.x * o, p.y + dir.y * o, s.x * half))
+	profiles[p] = pts
+	return pts
+
+
+## (depth, metres past the outline) per layer change.
+func _steps(p: Vector2) -> PackedVector2Array:
+	if kind == 0:
+		# Finish coat, plaster board (each side breaks on its own line), then the cavity.
+		var back := 0.008 + 0.06 * _layer(p, 1)
+		var core := 0.004 + 0.05 * _layer(p, 2)
+		var front := 0.008 + 0.06 * _layer(p, 3)
+		return PackedVector2Array([Vector2(-1, 0), Vector2(-0.88, 0), Vector2(-0.88, back), Vector2(-0.66, back),
+			Vector2(-0.66, core), Vector2(0.66, core), Vector2(0.66, front), Vector2(0.88, front), Vector2(0.88, 0), Vector2(1, 0)])
+	if kind == 1:
+		# Three rows of bricks, each brick pulled back or sticking out on its own.
+		var w1 := _brick(p, 1)
+		var w2 := _brick(p, 2)
+		var w3 := _brick(p, 3)
+		return PackedVector2Array([Vector2(-1, 0), Vector2(-0.9, 0), Vector2(-0.9, w1), Vector2(-0.3, w1),
+			Vector2(-0.3, w2), Vector2(0.3, w2), Vector2(0.3, w3), Vector2(0.9, w3), Vector2(0.9, 0), Vector2(1, 0)])
+	var steps := PackedVector2Array()
+	for k in DEPTHS.size():
+		var spall: float = SPALL[k]
+		var depth: float = DEPTHS[k]
+		steps.append(Vector2(depth, spall * (0.4 + 0.6 * (_hash(p.x * 61.0 + k * 7.3, p.y * 59.0) + 1.0))))
+	return steps
+
+
+## Slow noise in [0, 1] for one layer, so a ledge widens and narrows along the hole.
+func _layer(p: Vector2, layer: int) -> float:
+	return clampf(0.5 + 0.6 * _value(p * 6.5 + Vector2(layer * 17.3, layer * 9.1) + seed_offset), 0.0, 1.0)
+
+
+## Same offset over a whole brick (21 x 8 cm, half-brick bond), different in each row of the thickness.
+func _brick(p: Vector2, row: int) -> float:
+	var course := floori(p.y / 0.08)
+	var brick := floori(p.x / 0.21 + 0.5 * (course & 1))
+	return 0.008 + 0.06 * (0.5 + 0.5 * _hash(brick * 1.7 + row * 31.3, course * 2.3 + seed_offset.x))
+
+
+## Reinforcement sheet torn along the outline and bent away from the wall on its side.
+func _flap(a: Vector2, b: Vector2, out: Vector3) -> void:
+	var z := metal_side * half
+	var la := 0.02 + 0.1 * _layer(a, 5)
+	var lb := 0.02 + 0.1 * _layer(b, 5)
 	var da := _spall_dir(a)
 	var db := _spall_dir(b)
-	for k in DEPTHS.size() - 1:
-		var color := SKIN if k == 0 or k == DEPTHS.size() - 2 else CORE
-		_quad(_lip(a, da, k), _lip(b, db, k), _lip(b, db, k + 1), _lip(a, da, k + 1), normal, color)
+	var a0 := Vector3(a.x, a.y, z)
+	var b0 := Vector3(b.x, b.y, z)
+	var a1 := Vector3(a.x + da.x * la * 0.5, a.y + da.y * la * 0.5, z + metal_side * la * 0.85)
+	var b1 := Vector3(b.x + db.x * lb * 0.5, b.y + db.y * lb * 0.5, z + metal_side * lb * 0.85)
+	var normal := Vector3(0, 0, metal_side) - out * 0.6
+	_quad(a0, b0, b1, a1, normal, CORE)
+	_quad(a0, b0, b1, a1, -normal, CORE)
 
 
-func _lip(p: Vector2, dir: Vector2, k: int) -> Vector3:
-	var spall: float = SPALL[k]
-	var out := spall * spall_scale * (0.4 + 0.6 * (_hash(p.x * 61.0 + k * 7.3, p.y * 59.0) + 1.0))
-	var depth: float = DEPTHS[k]
-	return Vector3(p.x + dir.x * out, p.y + dir.y * out, depth * half)
+## Open (0), solid (1) or no cell (-1) at a point, using the cell modes to skip the field when possible.
+func _open_at(x: float, y: float) -> int:
+	var cx := clampi(floori(x / cell.x), 0, cols - 1)
+	var cy := clampi(floori(y / cell.y), 0, rows - 1)
+	var mode := modes[cy * cols + cx]
+	if mode == -2:
+		return -1
+	if mode != -1:
+		return mode
+	return 1 if _field(Vector2(x, y)) > 0.5 else 0
+
+
+## Wooden studs inside interior walls: whole across a small hole, snapped stubs across a big one.
+func _studs() -> void:
+	var width := cols * cell.x
+	var step := cell.y / SUB
+	var count := rows * SUB
+	var k := 0
+	var x := STUD_START
+	while x < width - 0.04:
+		if x > 0.04:
+			var line := PackedInt32Array()
+			for j in count + 1:
+				line.append(_open_at(x, j * step))
+			var j0 := -1
+			for j in count + 2:
+				var open := j <= count and line[j] == 0
+				if open and j0 < 0:
+					j0 = j
+				elif not open and j0 >= 0:
+					_stud(x, k, line, j0, j - 1, step, count)
+					j0 = -1
+		x += STUD_STEP
+		k += 1
+
+
+func _stud(x: float, k: int, line: PackedInt32Array, j0: int, j1: int, step: float, count: int) -> void:
+	var bottom := 0.0 if j0 == 0 else ((j0 - 1) * step if line[j0 - 1] == 1 else -1.0)
+	var top := count * step if j1 == count else ((j1 + 1) * step if line[j1 + 1] == 1 else -1.0)
+	if bottom < 0.0 and top < 0.0:
+		return
+	var r1 := 0.5 + 0.5 * _hash(k * 3.1 + 0.7, j0 * 1.9 + seed_offset.x)
+	var r2 := 0.5 + 0.5 * _hash(k * 5.3 + 2.1, j1 * 2.7 + seed_offset.y)
+	var gap := (j1 - j0 + 1) * step
+	if bottom >= 0.0 and top >= 0.0 and gap < 0.55:
+		_beam(x, bottom, top, false, r1, r2)
+		return
+	# Stubs stay short where people walk through: on the floor plate and hanging over a breach.
+	var rise := 0.12 if j0 == 0 else 0.45
+	if bottom >= 0.0:
+		_beam(x, bottom, j0 * step + clampf(gap * (0.12 + 0.3 * r1), 0.04, rise), true, r1, r2)
+	if top >= 0.0:
+		_beam(x, top, j1 * step - clampf(gap * (0.1 + 0.25 * r2), 0.05, 0.3), true, r2, r1)
+
+
+## One stud from y_from (inside the wall) to y_to; a broken one is bent with a splintered end.
+func _beam(x: float, y_from: float, y_to: float, snapped: bool, r1: float, r2: float) -> void:
+	var hd := minf(0.6 * half, 0.045)
+	var dir := signf(y_to - y_from)
+	var bend := Vector3((r2 - 0.5) * 0.04, 0, (r1 - 0.5) * 0.05) if snapped else Vector3.ZERO
+	var corners := [Vector2(-STUD_HALF, -hd), Vector2(STUD_HALF, -hd), Vector2(STUD_HALF, hd), Vector2(-STUD_HALF, hd)]
+	var sides := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)]
+	var base := PackedVector3Array()
+	var tip := PackedVector3Array()
+	for i in 4:
+		var c: Vector2 = corners[i]
+		base.append(Vector3(x + c.x, y_from, c.y))
+		var short := 0.06 * (0.5 + 0.5 * _hash(x * 13.0 + i, y_to * 7.0 + i * 3.0)) if snapped else 0.0
+		tip.append(Vector3(x + c.x, y_to - dir * short, c.y) + bend)
+	for i in 4:
+		var q := (i + 1) % 4
+		_quad(base[i], base[q], tip[q], tip[i], sides[i], WOOD)
+	if snapped:
+		var spike := Vector3(x + (r1 - 0.5) * STUD_HALF, y_to + dir * 0.03 * r2, (r2 - 0.5) * hd) + bend
+		for i in 4:
+			var side: Vector3 = sides[i]
+			_tri(tip[i], tip[(i + 1) % 4], spike, WOOD, WOOD, WOOD, Vector3(0, dir, 0) + side * 0.5)
 
 
 ## Direction from the solid into the hole at an outline point (zero against a frame, which stays flat).

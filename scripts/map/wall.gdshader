@@ -82,6 +82,11 @@ void fragment() {
 			vec3 insulation = mix(vec3(0.25, 0.20, 0.13), vec3(0.49, 0.34, 0.18), timber);
 			alb = mix(insulation, vec3(0.78, 0.70, 0.58), max(paper, COLOR.b));
 			alb *= mix(0.68, 1.17, mottled);
+			if (COLOR.r > 0.5) {
+				// Stud: pine with vertical fibres.
+				float fibre = grain(wall_point * vec3(150.0, 7.0, 150.0));
+				alb = mix(vec3(0.33, 0.22, 0.12), vec3(0.70, 0.53, 0.33), fibre * 0.7 + mottled * 0.3);
+			}
 			arm = vec3(0.80, 0.94, 0.0);
 		}
 		nrm = vec3(0.5, 0.5, 1.0);

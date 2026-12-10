@@ -10,6 +10,7 @@ signal changed
 const WALL_SHADER := preload("res://scripts/map/wall.gdshader")
 const SKIN := preload("res://scripts/map/wall_skin.gd")
 const SUPPORT_NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+const MAX_DEBRIS := 36  # static pieces left on the floor and on the rim, per wall
 
 var kind: Kind = Kind.WALL
 var width := 4.0
@@ -24,6 +25,7 @@ var owner_ids := PackedInt32Array()
 var max_cell_hp := 3.0
 var reinforceable := false
 var reinforced := false
+var metal_side := 0.0  # side of the reinforcement sheet in local z, 0 when not reinforced
 var rooms: Array = []
 var openings: Array = []
 var debris_color := Color(0.82, 0.8, 0.75)
@@ -36,6 +38,7 @@ var _skin_dirty := false
 var _mat: ShaderMaterial
 var _alive := 0
 var _impact_marks := {}
+var _debris_left: Array = []
 
 
 ## openings: Array of Rect2 in local (x, y) metres where no cell exists (doors, windows).
@@ -124,7 +127,7 @@ func _ready() -> void:
 func _rebuild_skin() -> void:
 	_skin_dirty = false
 	var noise_seed := position.x * 1.37 + position.y * 2.9 + position.z * 0.71
-	_skin.mesh = SKIN.new().build(hp, cols, rows, Vector2(cell_w, cell_h), thickness, noise_seed) if _alive > 0 else null
+	_skin.mesh = SKIN.new().build(hp, cols, rows, Vector2(cell_w, cell_h), thickness, noise_seed, int(kind), metal_side) if _alive > 0 else null
 
 
 func cell_center(i: int) -> Vector3:
@@ -236,7 +239,8 @@ func reinforce(defender_point: Vector3) -> void:
 		if hp[i] > 0.0:
 			hp[i] = max_cell_hp
 	var side := signf(to_local(defender_point).z)
-	_mat.set_shader_parameter("reinforced", side if side != 0.0 else 1.0)
+	metal_side = side if side != 0.0 else 1.0
+	_mat.set_shader_parameter("reinforced", metal_side)
 	Assets.play3d("reinforce", global_transform * Vector3(width * 0.5, 1.2, 0), 0.0, 30.0)
 	changed.emit()
 
@@ -256,6 +260,7 @@ func _remove_cells(indices: Array, fx_pos: Vector3, fx_normal: Vector3) -> void:
 		destroy_all()
 		return
 	_debris(fx_pos, fx_normal, indices.size())
+	_leave_debris(indices)
 	if indices.size() >= 5:
 		for j in mini(indices.size(), 6):
 			var i: int = indices[floori(float(j * indices.size()) / 6.0)]
@@ -340,5 +345,58 @@ func _spark(p: Vector3, n: Vector3) -> void:
 
 func _debris(p: Vector3, n: Vector3, count: int) -> void:
 	Effects.burst(p, n, debris_color, clampi(count * 3, 4, 40), 0.05 if count < 4 else 0.09, false, "metal" if reinforced else debris_kind)
-	if count > 3:
-		Effects.dust(p, clampf(count * 0.04, 0.6, 2.5))
+	if count >= 12:
+		# Breach: a thick cloud on both sides that hangs for a while.
+		var size := clampf(count * 0.05, 1.4, 3.2)
+		Effects.dust(p + n * 0.35, size, 10, 1.7)
+		Effects.dust(p - n * 0.35, size * 0.8, 6, 1.4)
+	elif count > 3:
+		Effects.dust(p, clampf(count * 0.05, 0.6, 2.5), 6, 1.2)
+
+
+## Pieces that stay for the round, without physics: chunks on the floor on both sides of the hole and
+## a few hanging from its rim (they go when the cell holding them breaks).
+func _leave_debris(indices: Array) -> void:
+	if indices.size() < 3 or DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	var kind_name := "metal" if reinforced else debris_kind
+	var space := get_world_3d().direct_space_state
+	var half_t := thickness * 0.5
+	for j in clampi(indices.size() >> 1, 3, 12):
+		var c := cell_center(indices[randi() % indices.size()])
+		var side := 1.0 if j % 2 == 0 else -1.0
+		var from := to_global(Vector3(c.x + randf_range(-0.15, 0.15), c.y, side * (half_t + randf_range(0.04, 0.5))))
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 4.0, Assets.L_WORLD))
+		if not hit.is_empty():
+			_keep(Effects.shard(kind_name, debris_color, randf_range(0.05, 0.14)), hit.position + Vector3.UP * 0.015)
+	var hung := 0
+	for i: int in indices:
+		if hung >= 4:
+			break
+		for n: Vector2i in SUPPORT_NEIGHBORS:
+			var x := i % cols + n.x
+			var y := floori(float(i) / cols) + n.y
+			if x < 0 or y < 0 or x >= cols or y >= rows or hp[y * cols + x] <= 0.0 or randf() > 0.35:
+				continue
+			var at := cell_center(i).lerp(cell_center(y * cols + x), 0.5)
+			at.z = randf_range(0.5, 1.0) * half_t * (1.0 if randf() < 0.5 else -1.0)
+			_keep(Effects.shard(kind_name, debris_color, randf_range(0.035, 0.08)), to_global(at), y * cols + x)
+			hung += 1
+			break
+
+
+func _keep(piece: Node3D, pos: Vector3, holder := -1) -> void:
+	if piece == null:
+		return
+	add_child(piece)
+	piece.global_position = pos
+	piece.rotation = Vector3(randf_range(-PI, PI), randf_range(-PI, PI), randf_range(-PI, PI))
+	_debris_left.append(piece)
+	if holder >= 0:
+		var marks: Array = _impact_marks.get(holder, [])
+		marks.append(piece)
+		_impact_marks[holder] = marks
+	while _debris_left.size() > MAX_DEBRIS:
+		var old: Node = _debris_left.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()

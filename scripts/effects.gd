@@ -190,14 +190,36 @@ static func _spark() -> Mesh:
 	return _spark_mesh
 
 
-static func dust(pos: Vector3, size: float) -> void:
+## A static shard of fx_debris_<kind> about `extent` metres long, centred on the returned pivot.
+## No physics: for debris that stays where it is put. Null without a renderer.
+static func shard(kind: String, color: Color, extent: float) -> Node3D:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var options := _shard_meshes(kind)
+	if options.is_empty():
+		return null
+	var mesh: Mesh = options[randi() % options.size()]
+	var pivot := Node3D.new()
+	var model := MeshInstance3D.new()
+	model.mesh = mesh
+	model.material_override = _tinted_shard(mesh, color)
+	var box := mesh.get_aabb()
+	var scale := extent / maxf(box.get_longest_axis_size(), 0.01)
+	model.scale = Vector3.ONE * scale
+	model.position = -box.get_center() * scale
+	pivot.add_child(model)
+	return pivot
+
+
+## `puffs` billboards; `density` above 1 makes them more opaque and slower to clear (breaches).
+static func dust(pos: Vector3, size: float, puffs := 4, density := 1.0) -> void:
 	var root := _root()
 	if root == null or DisplayServer.get_name() == "headless":
 		return
 	if _dust_mesh == null:
 		_dust_mesh = QuadMesh.new()
 		_dust_mesh.size = Vector2.ONE
-	for i in 4:
+	for i in puffs:
 		var puff := MeshInstance3D.new()
 		puff.mesh = _dust_mesh
 		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -207,14 +229,14 @@ static func dust(pos: Vector3, size: float) -> void:
 		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		mat.billboard_keep_scale = true
 		mat.albedo_texture = _soft_dot()
-		var tint := Color(0.68, 0.63, 0.55, randf_range(0.21, 0.34))
+		var tint := Color(0.68, 0.63, 0.55, minf(randf_range(0.21, 0.34) * density, 0.62))
 		mat.albedo_color = tint
 		puff.material_override = mat
 		root.add_child(puff)
 		puff.global_position = pos + Vector3(randf_range(-0.25, 0.25), randf_range(0.04, 0.24), randf_range(-0.25, 0.25)) * size
 		puff.scale = Vector3.ONE * size * 0.50
 		var drift := Vector3(randf_range(-0.42, 0.42), randf_range(0.22, 0.59), randf_range(-0.42, 0.42))
-		var life := randf_range(1.45, 2.15)
+		var life := randf_range(1.45, 2.15) * (1.0 + (density - 1.0) * 1.2)
 		var tween := puff.create_tween().set_parallel().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
 		tween.tween_property(puff, "global_position", puff.global_position + drift, life)
 		tween.tween_property(puff, "scale", puff.scale * randf_range(2.2, 3.1), life)
