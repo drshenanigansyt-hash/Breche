@@ -199,6 +199,10 @@ func show_options(back: Callable) -> void:
 	_slider(v, "Sensibilité de la souris", "sensitivity", 0.03, 0.4, 0.01)
 	_slider(v, "Champ de vision", "fov", 70.0, 110.0, 1.0)
 	_slider(v, "Volume", "volume", 0.0, 1.0, 0.05)
+	v.add_child(_label("Qualité graphique", 16))
+	v.add_child(_choices([["Basse", 0], ["Moyenne", 1], ["Haute", 2]], int(Assets.settings.quality), func(x):
+		Assets.settings.quality = x
+		Assets.apply_graphics()))
 	_space(v, 10)
 	v.add_child(_button("Retour", func():
 		Assets.save_settings()

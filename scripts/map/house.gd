@@ -110,6 +110,7 @@ func build() -> void:
 	_lights()
 	_window_links()
 	_rappel_routes()
+	Assets.apply_graphics()
 
 
 # ---------------------------------------------------------------- queries
@@ -254,6 +255,7 @@ func _environment() -> void:
 	env.volumetric_fog_sky_affect = 0.25
 	var we := WorldEnvironment.new()
 	we.environment = env
+	we.add_to_group("world_env")
 	# The eye adapts: dim rooms open up, the outside glares through windows, then settles.
 	var eye := CameraAttributesPractical.new()
 	eye.auto_exposure_enabled = true
@@ -1222,6 +1224,7 @@ func _lights() -> void:
 		l.spot_angle_attenuation = 0.54
 		l.spot_attenuation = 1.10
 		l.shadow_enabled = true
+		l.add_to_group("room_light")
 		l.position = Vector3(c.x, c.y + WALL_H - 0.125, c.z)
 		l.rotation_degrees.x = -90.0
 		add_child(l)

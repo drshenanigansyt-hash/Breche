@@ -27,6 +27,7 @@ var settings := {
 	"volume": 0.8,
 	"difficulty": 1,
 	"bots_fill": true,
+	"quality": 1,
 }
 
 var _scenes := {}
@@ -106,6 +107,46 @@ func save_settings() -> void:
 
 func apply_volume() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings.volume), 0.001)))
+
+
+## Graphics quality 0 (low), 1 (medium), 2 (high): resolution scale, anti-aliasing, shadows and
+## the costly screen effects. Applied live to whatever is in the scene tree.
+func apply_graphics() -> void:
+	var q := clampi(int(settings.quality), 0, 2)
+	var root := get_tree().root
+	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == 0 else Viewport.SCALING_3D_MODE_BILINEAR
+	root.scaling_3d_scale = 0.75 if q == 0 else 1.0
+	root.msaa_3d = Viewport.MSAA_2X if q == 2 else Viewport.MSAA_DISABLED
+	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 else Viewport.SCREEN_SPACE_AA_SMAA
+	root.positional_shadow_atlas_size = 4096 if q == 2 else 2048
+	RenderingServer.directional_shadow_atlas_set_size(4096 if q == 2 else 2048, true)
+	RenderingServer.environment_set_ssao_quality(
+		[RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH][q],
+		q < 2, 0.5, 2, 50.0, 300.0)
+	for we in get_tree().get_nodes_in_group("world_env"):
+		var env := (we as WorldEnvironment).environment
+		env.ssao_enabled = q >= 1
+		env.ssil_enabled = q >= 2
+		env.volumetric_fog_enabled = q >= 2
+	for l in get_tree().get_nodes_in_group("room_light"):
+		(l as Light3D).shadow_enabled = q >= 1
+	for vp in get_tree().get_nodes_in_group("viewmodel_vp"):
+		(vp as SubViewport).msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+
+
+## The world's look (sky, tonemap, adjustments) for the first-person arms, without the screen
+## effects: the arms viewport would otherwise pay SSAO, SSIL and volumetric fog a second time.
+func viewmodel_environment(world: Environment) -> Environment:
+	if world == null:
+		return null
+	var env := world.duplicate() as Environment
+	env.ssao_enabled = false
+	env.ssil_enabled = false
+	env.ssr_enabled = false
+	env.sdfgi_enabled = false
+	env.volumetric_fog_enabled = false
+	env.fog_enabled = false
+	return env
 
 
 # ---------------------------------------------------------------- textures and materials

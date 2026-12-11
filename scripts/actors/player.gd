@@ -92,14 +92,16 @@ func _build_viewmodel() -> void:
 	var sv := SubViewport.new()
 	sv.transparent_bg = true
 	sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	sv.msaa_3d = Viewport.MSAA_4X
+	sv.add_to_group("viewmodel_vp")
 	container.add_child(sv)
 	vm_cam = Camera3D.new()
 	vm_cam.fov = 64.0
 	vm_cam.near = 0.01
 	vm_cam.far = 10.0
 	vm_cam.cull_mask = Assets.R_VIEWMODEL
+	vm_cam.environment = Assets.viewmodel_environment(get_world_3d().environment)
 	sv.add_child(vm_cam)
+	Assets.apply_graphics()
 	vm_root = Node3D.new()
 	vm_root.name = "Viewmodel"
 	add_child(vm_root)
