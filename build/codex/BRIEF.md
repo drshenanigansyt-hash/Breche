@@ -322,7 +322,7 @@ Les sept armes et `fp_arms.glb` :
 
 ### 4. Deux nouveaux modèles
 - `smoke.glb` : la grenade fumigène (le jeu prend aujourd'hui `frag` allongé et peint en gris-vert). Cylindre avec levier et goupille, bande de couleur, inscriptions inventées. Même repère que `frag`.
-- `door.glb` : une porte intérieure à panneaux, peinte en blanc cassé, avec poignées des deux côtés. Origine sur l'axe des gonds en bas, vantail le long de +X, épaisseur centrée sur Y = 0 (Z vers le haut). Largeur 0,9 m, hauteur 2,0 m : le jeu la met à l'échelle de chaque embrasure (de 1,06 à 1,46 m de large, 2,18 m de haut). Un seul matériau cuit `Door_Wood` et un `Door_Metal` pour les poignées.
+- `door.glb` : une porte intérieure à panneaux, peinte en blanc cassé, avec poignées des deux côtés. Origine sur l'axe des gonds en bas, vantail le long de +X, épaisseur centrée sur Y = 0 (Z vers le haut). Largeur 0,9 m, hauteur 2,0 m : le jeu la met à l'échelle de chaque embrasure (de 0,86 à 1,46 m de large, 2,18 m de haut). Un seul matériau cuit `Door_Wood` et un `Door_Metal` pour les poignées.
 
 ### À garder tel quel
 - Tout le contrat des lots 3 et 4 : squelette (22 os, noms, pose de repos, matrices de liaison), 42 clips, noms des maillages et des matériaux, chroma des zones Tint ≤ 0,06.
