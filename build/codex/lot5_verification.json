@@ -1,0 +1,283 @@
+{
+  "operator.glb": {
+    "bytes": 42039072,
+    "sha256": "00b2327011a117f307ba126b571e8d9cee9c60271efc4292f1714cf3c82d6366",
+    "triangles": 220213,
+    "parts": {
+      "Body_F": 8195,
+      "Body_M": 8622,
+      "Gear_grelot": 33452,
+      "Gear_radar": 20868,
+      "Gear_recrue": 34444,
+      "Gear_rempart": 33820,
+      "Gear_torche": 29024,
+      "Head_grelot": 9548,
+      "Head_radar": 9448,
+      "Head_recrue_f": 9364,
+      "Head_recrue_m": 8124,
+      "Head_rempart": 7090,
+      "Head_torche": 8214
+    },
+    "original": "8954b52cd61367788702c8ac2c550ee0c3175dba82315bfe8a28e14c8d74d70b",
+    "bones": 22,
+    "clips": 42,
+    "tints": {
+      "Body_F/Tint_Suit": {
+        "rgb": [
+          0.847772479057312,
+          0.847772479057312,
+          0.847772479057312
+        ],
+        "chroma": 0.0
+      },
+      "Body_M/Tint_Suit": {
+        "rgb": [
+          0.8466180562973022,
+          0.8466180562973022,
+          0.8466180562973022
+        ],
+        "chroma": 0.0
+      },
+      "Gear_grelot/Tint_Main": {
+        "rgb": [
+          0.8470596671104431,
+          0.8470596671104431,
+          0.8470596671104431
+        ],
+        "chroma": 0.0
+      },
+      "Gear_grelot/Tint_Accent": {
+        "rgb": [
+          0.7792197465896606,
+          0.7792197465896606,
+          0.7792197465896606
+        ],
+        "chroma": 0.0
+      },
+      "Gear_radar/Tint_Main": {
+        "rgb": [
+          0.8250390887260437,
+          0.8250390887260437,
+          0.8250390887260437
+        ],
+        "chroma": 0.0
+      },
+      "Gear_radar/Tint_Accent": {
+        "rgb": [
+          0.7851882576942444,
+          0.7851882576942444,
+          0.7851882576942444
+        ],
+        "chroma": 0.0
+      },
+      "Gear_recrue/Tint_Main": {
+        "rgb": [
+          0.8524161577224731,
+          0.8524161577224731,
+          0.8524161577224731
+        ],
+        "chroma": 0.0
+      },
+      "Gear_recrue/Tint_Accent": {
+        "rgb": [
+          0.7707556486129761,
+          0.7707556486129761,
+          0.7707556486129761
+        ],
+        "chroma": 0.0
+      },
+      "Gear_rempart/Tint_Main": {
+        "rgb": [
+          0.848363995552063,
+          0.848363995552063,
+          0.848363995552063
+        ],
+        "chroma": 0.0
+      },
+      "Gear_rempart/Tint_Accent": {
+        "rgb": [
+          0.7644224166870117,
+          0.7644224166870117,
+          0.7644224166870117
+        ],
+        "chroma": 0.0
+      },
+      "Gear_torche/Tint_Main": {
+        "rgb": [
+          0.8396468758583069,
+          0.8396468758583069,
+          0.8396468758583069
+        ],
+        "chroma": 0.0
+      },
+      "Gear_torche/Tint_Accent": {
+        "rgb": [
+          0.7644224166870117,
+          0.7644224166870117,
+          0.7644224166870117
+        ],
+        "chroma": 0.0
+      }
+    }
+  },
+  "fp_arms.glb": {
+    "bytes": 3086024,
+    "sha256": "529877270cdae9e9324e8b5a3736a82c592b8a8310101a5080ce7bf7472f36de",
+    "triangles": 13592,
+    "parts": {
+      "Arms": 13592
+    },
+    "original": "36bf632056d66cbad7dc58b75ee2846aaffe8e1bba228da80719f14c53aaa726",
+    "bones": 34,
+    "clips": 53
+  },
+  "w_cal12.glb": {
+    "bytes": 13492096,
+    "sha256": "0823942e13c60e235721525058fc5c32bcce7f1369120b0b59894e0c6612165d",
+    "triangles": 14558,
+    "parts": {
+      "Pump.001": 2124,
+      "Bead.001": 100,
+      "Receiver.002": 12118,
+      "Shell.002": 216
+    },
+    "original": "d163b0f67fcd8e95a7884b1d32739cf1513d0774788abd91460b8f1a4b97d589"
+  },
+  "w_fa9.glb": {
+    "bytes": 14085956,
+    "sha256": "ea66cfa4e6e0410ee2f94b028916dfe3cc59b084bbb9b687135de5396615e884",
+    "triangles": 16666,
+    "parts": {
+      "Lower.001": 15554,
+      "Mag.001": 924,
+      "OpticGlass.001": 12,
+      "Reticle.001": 176
+    },
+    "original": "710ca28cf010bd76cc8e0f3a36cffe081733e4a7db5efebec08c882b66b5240e"
+  },
+  "w_k21.glb": {
+    "bytes": 12160616,
+    "sha256": "0f5e5dd18e846bee25653a95d4b188c55b78fa506be85f5127d761d15248ca9e",
+    "triangles": 12184,
+    "parts": {
+      "Shell.001": 11072,
+      "Mag.002": 896,
+      "OpticGlass.002": 124,
+      "Reticle.002": 92
+    },
+    "original": "9e6f2e120a7bd0dbe02f2c7cc5bcc6eab486b3bd29462fbd180174327b33f538"
+  },
+  "w_m44.glb": {
+    "bytes": 4231016,
+    "sha256": "83c8afa2b89320f12a858dc3ebb595e976c9b4646e643017ab3243fdd9212639",
+    "triangles": 8440,
+    "parts": {
+      "Hammer.001": 204,
+      "Frame.003": 5706,
+      "Cylinder.001": 2518,
+      "SightInsert.001": 12
+    },
+    "original": "27b82a5e27b75d4b3b554dcab25fda33e64f6dbedfb074dd54b761e39d165cb4"
+  },
+  "w_p9.glb": {
+    "bytes": 3886076,
+    "sha256": "e17a020bf30585f3cd03e4dec614c0db5922a41545801aea6eb78632d13aefc3",
+    "triangles": 7377,
+    "parts": {
+      "Slide.001": 3423,
+      "SightDots.001": 240,
+      "Frame.002": 3406,
+      "Mag.005": 308
+    },
+    "original": "61d8e47dcfb3df16d09c4948d96e5a004d0bfb733e6b716beac63da14871d308"
+  },
+  "w_pm45.glb": {
+    "bytes": 13567108,
+    "sha256": "f2d6bff83acf66e42f692322720b6d37758346d5ffdf073088ae8dfd0eb55a5e",
+    "triangles": 10453,
+    "parts": {
+      "Receiver.003": 9505,
+      "Mag.006": 856,
+      "OpticGlass.004": 12,
+      "Reticle.004": 80
+    },
+    "original": "a5c5d2e48dcd6f743754e9bb3be73d7100c92a12fde7cc005cb124b66a18fc91"
+  },
+  "w_v762.glb": {
+    "bytes": 14289880,
+    "sha256": "3d9a8e5b2a4bb8c933ada9d7a86b172f363b61c6610e02b585ebffce8b749302",
+    "triangles": 15644,
+    "parts": {
+      "Bolt.003": 808,
+      "Stock.003": 14200,
+      "Lenses.001": 248,
+      "Mag.004": 388
+    },
+    "original": "d2054981bf87d83702d86c77ef16c0fd38cd9b0558598230d81c25ed432665a9"
+  },
+  "door.glb": {
+    "bytes": 980024,
+    "sha256": "d045fe5ca912219d3c44dd0c18d3d92297088ff01a296fd80b4f14e4776cceba",
+    "triangles": 2604,
+    "parts": {
+      "Cube": 108,
+      "Doucine": 90,
+      "Doucine.001": 90,
+      "Cylinder": 284,
+      "Cylinder.001": 284,
+      "Cylinder.002": 284,
+      "Cube.001": 108,
+      "Cube.002": 108,
+      "Doucine.002": 90,
+      "Doucine.003": 90,
+      "Cylinder.003": 284,
+      "Cylinder.004": 284,
+      "Cylinder.005": 284,
+      "Cube.003": 108,
+      "Cube.004": 108
+    },
+    "min": [
+      0.0,
+      -0.08049999922513962,
+      0.0
+    ],
+    "max": [
+      0.8999999761581421,
+      0.08049999922513962,
+      2.0
+    ]
+  },
+  "smoke.glb": {
+    "bytes": 161948,
+    "sha256": "857acb14a12b955a0b4f40a207f50d0da0cfd0cda6ae4778318d53e7fa41ce2f",
+    "triangles": 2724,
+    "parts": {
+      "Cylinder": 380,
+      "Cylinder.001": 284,
+      "Cylinder.002": 284,
+      "Cylinder.003": 124,
+      "Cylinder.004": 124,
+      "Cylinder.005": 124,
+      "Cylinder.006": 156,
+      "Cylinder.007": 284,
+      "Cylinder.008": 284,
+      "Cube": 108,
+      "Cube.001": 108,
+      "Cube.002": 108,
+      "Torus": 240,
+      "Cylinder.009": 44,
+      "Text": 34,
+      "Text.001": 38
+    },
+    "min": [
+      -0.03099999949336052,
+      -0.03099999949336052,
+      -0.06399999558925629
+    ],
+    "max": [
+      0.04125000163912773,
+      0.044705916196107864,
+      0.08049999922513962
+    ]
+  }
+}

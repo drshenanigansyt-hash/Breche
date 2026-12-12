@@ -180,3 +180,38 @@ Le vérificateur compare le GLB à `e9582e0`. Les 22 os conservent leur hiérarc
 Les images `Equipement_*` et `Uniforme_*` gardent leurs noms. Sur les moyennes d’albédo échantillonnées aux UV, la chroma vaut zéro pour `Tint_Main` et `Tint_Accent`. Elle atteint 0,0000524 pour `Tint_Suit`, sous la limite de 0,06. Le catalogue des maillages se trouve dans `build/codex/operators.json` et les mesures dans `build/codex/lot4_verification.json`.
 
 GLB livré le 07/12 par Claude, Codex ayant atteint sa limite d’utilisation juste avant la copie : `build/blender/lot4/operator_verified.glb` remplace `assets/breche/operator.glb` (44 773 628 octets, sha256 `8954b52c…`, identique à `lot4_verification.json`). Reste à reprendre plus tard : les six visages partent de la même base et gardent un air de mannequin, la coiffure courte est la même pour tous tête nue, la recrue F se lit encore comme un homme, et le cou reste un tube gris au bord du col dentelé.
+
+## Lot 5 — 12/12/2026
+
+Les onze GLB validés dans `build/blender/lot5/` ont été copiés dans `assets/breche/`. Les empreintes SHA-256 après copie correspondent à `build/codex/lot5_verification.json`. Script de génération et de contrôle dans `tools/blender/lot5.py`. Blender 4.2.3 LTS en arrière-plan, seule version installée. Aucun import ni test Godot.
+
+### Personnages
+
+Les six portraits ont des proportions, des asymétries, des carnations et des coiffures distinctes. Les paupières recouvrent le haut de l’iris sur la surface bombée des yeux, avec un reflet et une rugosité de 0,17 sur les matériaux Eyes_*. Les atlas Tetes_normal et Tetes_orm ajoutent le grain de peau. La recrue F a une mâchoire affinée et une frange latérale. Le cou en peau recouvre le sous-vêtement existant, avec un relief de gorge plus marqué pour les hommes. Sa largeur reste contrainte par le corps du lot 4. Les visages restent stylisés en gros plan.
+
+La combinaison porte des plis et des salissures localisés aux articulations. Les surfaces de l’équipement ont des arêtes usées, des rayures et des variations de rugosité. Les manches et les gants de `fp_arms.glb` ont un relief, des plis et des coutures. Les 34 os et 53 clips des bras sont conservés.
+
+`operator.glb` pèse 42 039 072 octets. Les 22 os, leur hiérarchie, la pose, les matrices de liaison, les 42 clips, les attributs des corps et les poids existants sont identiques au lot 4. Les nouvelles mèches suivent head. Chroma maximale des moyennes Tint échantillonnées aux UV de l’opérateur égale à zéro.
+
+| Personnage | Triangles tête | Triangles tenue |
+|---|---:|---:|
+| Torche | 8 214 | 29 024 |
+| Radar | 9 448 | 20 868 |
+| Rempart | 7 090 | 33 820 |
+| Grelot | 9 548 | 33 452 |
+| Recrue M | 8 124 | 34 444 |
+| Recrue F | 9 364 | 34 444 |
+
+### Autres modèles
+
+- `w_cal12.glb`, `w_fa9.glb`, `w_k21.glb`, `w_m44.glb`, `w_p9.glb`, `w_pm45.glb`, `w_v762.glb`. Passe sur l’albédo, les normales et l’ORM pour l’usure, la poussière et les reflets. Géométrie, marquages et détails mécaniques existants conservés, sans nouvelles gravures. Nœuds et repères identiques, aucun triangle ajouté.
+- `door.glb` compte 2 604 triangles. Origine en bas sur les gonds, X de 0 à 0,90 m, Z de 0 à 2 m, centré sur Y. Vantail de 34 mm, encombrement total de 161 mm avec les deux poignées. Nœuds Vantail, Panneau*, Bequille*, Rosace*, Collet* et Condamnation*. Matériaux Door_Wood et Door_Metal. Appliquer la rotation à la racine.
+- `smoke.glb` compte 2 724 triangles. Même repère centré que frag, vertical sur Z dans Blender, hauteur totale 144,5 mm. Nœud Corps, bande orange Smoke_Band et marquage fictif NUE 07 / C.
+
+### Planches dans build/blender/
+
+- `lot5_faces.png` et `lot5_arms.png` montrent l’ancienne version en haut et la nouvelle en bas.
+- `lot5_lineup.png` montre les six personnages de face et de dos. Sur `lot5_poses.png`, aucune traversée flagrante sur les 24 vues de sprint, accroupissement, travail à genou et visée. Contrôle visuel sur une image par pose, sans balayage intégral des clips.
+- `lot5_guns.png` montre l’ancienne version à gauche et la nouvelle à droite. `lot5_new.png` présente les deux nouveaux objets et les détails de la porte.
+
+Retour de Claude :
