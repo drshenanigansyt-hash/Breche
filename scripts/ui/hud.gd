@@ -92,6 +92,8 @@ func _draw_hud() -> void:
 			_center_text(vp.x * 0.5, vp.y * 0.68, p.message, 22, Color(1, 1, 1, 0.95))
 		if p.damage_flash > 0.0:
 			_draw_damage(vp, p)
+		if p.suppression > 0.02 and p.mode == "body":
+			_draw_suppression(vp, p.suppression)
 	_draw_top(vp)
 	_draw_feed(vp)
 	if game.phase == "end":
@@ -181,6 +183,13 @@ func _draw_status(vp: Vector2, p: Player) -> void:
 	_canvas.draw_rect(Rect2(x, y - 30, 250, 14), Color(0.15, 0.15, 0.15, 0.85))
 	_canvas.draw_rect(Rect2(x, y - 30, 250 * ratio, 14), Color(0.95, 0.95, 0.95) if ratio > 0.35 else ENEMY)
 	_text(Vector2(x + 262, y - 15), str(ceili(p.health)), 22, Color.WHITE)
+	var wounds := PackedStringArray()
+	if p.leg_wound:
+		wounds.append("jambe")
+	if p.arm_wound:
+		wounds.append("bras")
+	if not wounds.is_empty():
+		_right_text(x + 316, y - 52, "Blessé : " + ", ".join(wounds), 13, ENEMY)
 	if p.carries_defuser:
 		_text(Vector2(x, y + 8), "Vous portez le désamorceur", 14, GOLD)
 	elif p.is_revealed():
@@ -305,6 +314,18 @@ func _frame(vp: Vector2, col: Color) -> void:
 		var sy := 1.0 if corner.y < vp.y * 0.5 else -1.0
 		_canvas.draw_line(corner, corner + Vector2(l * sx, 0), col, 2.0)
 		_canvas.draw_line(corner, corner + Vector2(0, l * sy), col, 2.0)
+
+
+## Under fire: the edges of the view darken and close in.
+func _draw_suppression(vp: Vector2, amount: float) -> void:
+	var steps := 6
+	for i in steps:
+		var t := 28.0 + i * 22.0 * amount
+		var col := Color(0, 0, 0, 0.11 * amount * (1.0 - float(i) / steps))
+		_canvas.draw_rect(Rect2(0, 0, vp.x, t), col)
+		_canvas.draw_rect(Rect2(0, vp.y - t, vp.x, t), col)
+		_canvas.draw_rect(Rect2(0, t, t, vp.y - 2 * t), col)
+		_canvas.draw_rect(Rect2(vp.x - t, t, t, vp.y - 2 * t), col)
 
 
 func _draw_damage(vp: Vector2, p: Player) -> void:

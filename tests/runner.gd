@@ -11,10 +11,11 @@ extends Node3D
 ##   models    the game's own models (tools/blender/build_models.py) and an operator in full gear
 ##   destruction  damage, fracture geometry, support, reinforcement, and collision
 ##   rappel       exterior rope approach, ascent, blocked entry, and window traversal
+##   realism      surfaces underfoot, muffled sounds, doors, loose props, smoke, recoil pattern, wounds, ragdoll
 ## Always quits by itself (real-time limit per mode).
 
 const LIMITS := {"map": 120.0, "nav": 60.0, "match": 600.0, "play": 150.0, "play_def": 150.0, "fps": 150.0, "menu": 90.0, "models": 90.0,
-	"destruction": 35.0, "rappel": 45.0}
+	"destruction": 35.0, "rappel": 45.0, "realism": 90.0}
 const OWN_MODELS := ["drone", "frag", "impact", "sonar", "breach_detonator", "breach_pack", "tripwire_emitter",
 	"defuser", "bomb", "helmet", "vest", "pouch", "backpack", "kneepad", "boot", "armband",
 	"bathtub", "sink_vanity", "toilet", "ceiling_light", "radiator", "wall_outlet", "wall_switch", "picture_frame",
@@ -72,6 +73,8 @@ func _ready() -> void:
 			await _destruction_test()
 		"rappel":
 			await _rappel_test()
+		"realism":
+			await _realism_test()
 		_:
 			push_error("Unknown mode: " + _mode)
 	print("RUNNER DONE ", _mode)
@@ -352,6 +355,116 @@ func _match_test() -> void:
 	for n in _result.stats:
 		var st: Dictionary = _result.stats[n]
 		print("  %s (%s, équipe %d) : %d élim, %d morts, score %d" % [n, st.op, st.team, st.kills, st.deaths, st.score])
+
+
+# ---------------------------------------------------------------- realism
+
+func _check(ok: bool, what: String) -> void:
+	print("REALISM %s %s" % ["OK  " if ok else "FAIL", what])
+	if not ok:
+		push_error("Realism check failed: " + what)
+
+
+func _realism_test() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.start({"autotest": true, "time_scale": 1.0, "prep_time": 600.0, "action_time": 600.0, "difficulty": 1, "side": 0})
+	await _wait_until(func(): return m.running and m.combatants.size() == 10, 30.0)
+	var house: House = m.house
+	# What is underfoot.
+	var surf := [house.surface_at(Vector3(3, 0.05, 3)), house.surface_at(Vector3(3, 0.05, 10)), house.surface_at(Vector3(17, 0.05, 10)),
+		house.surface_at(Vector3(5, 0.05, -10)), house.surface_at(Vector3(5, 0.05, 25)), house.surface_at(Vector3(3, 3.25, 3))]
+	_check(surf == ["tile", "wood", "concrete", "grass", "concrete", "wood"], "surfaces %s" % [surf])
+	# Muffled sounds: walls between a point and the camera.
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.position = Vector3(4.0, 1.6, 3.5)
+	cam.current = true
+	await _frames(2)
+	var same := Assets.walls_between(Vector3(2.0, 1.0, 2.0))
+	var next_room := Assets.walls_between(Vector3(4.0, 1.0, 11.0))
+	var upstairs := Assets.walls_between(Vector3(4.0, 4.4, 3.5))
+	_check(same == 0 and next_room >= 1 and upstairs >= 1, "walls between: same room %d, next room %d, upstairs %d" % [same, next_room, upstairs])
+	# Reverb volumes.
+	var areas := house.find_children("Acoustic_*", "Area3D", false, false)
+	_check(areas.size() == House.ROOMS.size(), "reverb volumes %d" % areas.size())
+	# Doors: open, close, kicked down.
+	var doors := get_tree().get_nodes_in_group("doors")
+	_check(doors.size() >= 8, "doors %d" % doors.size())
+	var door := doors[0] as Door
+	door.set_open(false, true)
+	var shut := door.global_transform.basis.x
+	door.set_open(true)
+	await _wait_until(func(): return door._angle >= Door.OPEN_ANGLE - 0.01, 5.0)
+	var swung := shut.angle_to(door.global_transform.basis.x)
+	_check(door.is_open and swung > 1.4, "door swings %.2f rad" % swung)
+	cam.look_at_from_position(door.center() + door.global_transform.basis.x * 2.4 + Vector3.UP * 0.4, door.center(), Vector3.UP)
+	await _shot("realism_door")
+	var bullet_from := door.center() + door.global_transform.basis.z * 2.0
+	door.set_open(false, true)
+	await get_tree().physics_frame
+	var shooter := m.alive_of(Catalog.Side.ATTACK)[0] as Combatant
+	var end := shooter.shoot_ray(bullet_from, -door.global_transform.basis.z, 30.0, 1.0, 30.0)
+	_check(end.distance_to(bullet_from) > 2.2, "a bullet goes through a shut door (%.2f m)" % end.distance_to(bullet_from))
+	for i in 3:
+		door.kick(null)
+	await _frames(2)
+	_check(not is_instance_valid(door), "three kicks break a door")
+	# Loose props move when shot.
+	var props := get_tree().get_nodes_in_group("props")
+	_check(props.size() >= 4, "loose props %d" % props.size())
+	if not props.is_empty():
+		var box := props[0] as RigidBody3D
+		var before := box.global_position
+		box.apply_central_impulse(Vector3.UP * box.mass * 3.5)
+		await _wait_real(0.5)
+		_check(box.global_position.distance_to(before) > 0.2, "a shoved prop moves (%.2f m)" % box.global_position.distance_to(before))
+	# Smoke hides what is behind it.
+	var smoke := Gadgets.Smoke.new()
+	m.add_child(smoke)
+	smoke.global_position = Vector3(5.0, 0.05, -12.0)
+	await _wait_real(2.5)
+	cam.look_at_from_position(Vector3(5.0, 1.7, -4.0), Vector3(5.0, 1.2, -12.0), Vector3.UP)
+	await _shot("realism_smoke")
+	var through := Gadgets.smoke_blocks(Vector3(0.0, 1.5, -12.0), Vector3(10.0, 1.5, -12.0))
+	var past := Gadgets.smoke_blocks(Vector3(0.0, 1.5, -20.0), Vector3(10.0, 1.5, -20.0))
+	_check(through and not past, "smoke blocks sight (through %s, beside %s, radius %.1f)" % [through, past, smoke.radius])
+	smoke.queue_free()
+	# Recoil: the same drift every spray.
+	var w := Weapon.new("fa9")
+	var side_a := 0.0
+	var side_b := 0.0
+	for i in 24:
+		var k := w.next_recoil()
+		if i >= 8 and i < 16:
+			side_a += k.x
+		elif i >= 16:
+			side_b += k.x
+	_check(side_a > 0.0 and side_b < 0.0, "fa9 drifts right then left (%.2f, %.2f)" % [side_a, side_b])
+	# Wounds and suppression.
+	var victim := m.alive_of(Catalog.Side.DEFENSE)[0] as Combatant
+	var leg := victim.global_position + Vector3.UP * 0.4
+	_check(victim.hit_zone(leg) == "leg" and victim.hit_zone(victim.chest_position()) == "torso", "hit zones")
+	var speed := victim.move_speed()
+	victim.leg_wound = true
+	_check(victim.move_speed() < speed, "a leg wound slows (%.2f -> %.2f)" % [speed, victim.move_speed()])
+	victim.suppress(0.5, victim.eye_position())
+	_check(victim.suppression >= 0.5, "suppressed %.2f" % victim.suppression)
+	# Ragdoll: killed, the body goes limp and falls.
+	victim._last_hit_dir = victim.forward()
+	victim.take_damage(999.0, shooter, true, victim.forward())
+	await _wait_real(2.0)
+	cam.look_at_from_position(victim.global_position + Vector3(1.6, 1.4, 1.6), victim.global_position + Vector3.UP * 0.2, Vector3.UP)
+	await _shot("realism_ragdoll")
+	var sim := victim.visual._ragdoll
+	_check(sim != null and sim.get_child_count() >= 10, "ragdoll bones %d" % (sim.get_child_count() if sim else 0))
+	if sim:
+		# The skeleton's own pose query gives the pose before the ragdoll applies: read the body.
+		var pbh := sim.get_node_or_null("PB_hips") as PhysicalBone3D
+		var up := pbh.global_position.y - victim.global_position.y if pbh else 9.0
+		_check(up < 0.45, "the body is down (hips %.2f m up)" % up)
+	m.queue_free()
+	await _frames(3)
 
 
 # ---------------------------------------------------------------- the player

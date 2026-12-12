@@ -35,6 +35,10 @@ var damage_dir := Vector3.ZERO
 
 var _kick := 0.0
 var _bob := 0.0
+var _recoil_debt := 0.0  # pitch climbed by recoil and not yet pulled down: partly recovers after a burst
+var _land_dip := 0.0
+var _shake := Vector2.ZERO
+var _whiz_at := 0.0
 var _sway := Vector2.ZERO
 var _interact_kind := ""
 var _interact_target: Variant = null
@@ -265,6 +269,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				rotate_y(-rel.x)
 				pitch = clampf(pitch - rel.y, -1.45, 1.45)
 				_sway += Vector2(rel.x, rel.y)
+				# Pulling down against the climb pays off the recoil that would have come back.
+				if rel.y > 0.0:
+					_recoil_debt = maxf(_recoil_debt - rel.y, 0.0)
 			"drone":
 				if is_instance_valid(drone):
 					drone.call("look", rel)
@@ -429,7 +436,7 @@ func _physics_process(delta: float) -> void:
 		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		wish = (global_transform.basis * Vector3(input.x, 0, input.y))
 		var spd := move_speed()
-		var sprinting := Input.is_action_pressed("sprint") and input.y < -0.3 and not aiming and busy_action == ""
+		var sprinting := Input.is_action_pressed("sprint") and input.y < -0.3 and not aiming and busy_action == "" and not leg_wound
 		_sprinting = sprinting
 		if sprinting:
 			spd *= 1.45
@@ -456,11 +463,18 @@ func _physics_process(delta: float) -> void:
 	lean = move_toward(lean, _lean_target, delta * 5.0)
 	if _lean_target != 0.0 and _lean_blocked():
 		lean = move_toward(lean, 0.0, delta * 10.0)
-	var accel := 12.0 if is_on_floor() else 3.0
+	# Weight: getting going and turning take a moment, stopping a little less; the air barely steers.
+	var flat_vel := Vector3(velocity.x, 0, velocity.z)
+	var accel := 8.5 if wish.length() > flat_vel.length() + 0.05 else 11.0
+	if _sprinting:
+		accel = 5.5
+	if not is_on_floor():
+		accel = 1.5
 	velocity.x = lerpf(velocity.x, wish.x, minf(accel * delta, 1.0))
 	velocity.z = lerpf(velocity.z, wish.z, minf(accel * delta, 1.0))
 	if not _vaulting:
 		move_and_slide()
+		push_props()
 	if alive and game.is_in_wire(self):
 		slowed_until = game.clock + 0.2
 
@@ -469,9 +483,21 @@ func _process(delta: float) -> void:
 	if game == null or not game.running:
 		return
 	ads = move_toward(ads, 1.0 if aiming else 0.0, delta * 7.0)
+	# Recoil recovery: after a burst the muzzle settles back down part of the way it climbed.
+	if weapon().since_shot > 0.1 and _recoil_debt > 0.0:
+		var back := _recoil_debt * minf(delta * 7.0, 1.0)
+		_recoil_debt -= back
+		pitch = clampf(pitch - back * 0.6, -1.45, 1.45)
 	var eye := eye_height()
-	head.position = head.position.lerp(Vector3(lean * 0.32, eye, 0), minf(delta * 12.0, 1.0))
-	head.rotation = Vector3(pitch, 0, -lean * 0.17)
+	var speed := Vector2(velocity.x, velocity.z).length()
+	var walk := clampf(speed / 3.5, 0.0, 1.2) * (1.0 - ads * 0.8) if is_on_floor() and mode == "body" else 0.0
+	var bob_y := absf(sin(_bob)) * 0.022 * walk - 0.011 * walk
+	_land_dip = move_toward(_land_dip, 0.0, delta * 1.6)
+	head.position = head.position.lerp(Vector3(lean * 0.32, eye + bob_y - _land_dip * 0.16, 0), minf(delta * 12.0, 1.0))
+	# Suppressed: the view trembles; a wounded arm keeps a slow waver.
+	var tremble := suppression * 0.012 + (0.004 if arm_wound else 0.0)
+	_shake = _shake.lerp(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * tremble, minf(delta * 14.0, 1.0))
+	head.rotation = Vector3(pitch + _shake.y, _shake.x, -lean * 0.17 + sin(_bob * 0.5) * 0.004 * walk)
 	var base_fov := float(Assets.settings.fov)
 	cam.fov = lerpf(base_fov, base_fov / float(weapon().data.zoom), ads)
 	visual.aim_pitch = pitch
@@ -510,7 +536,12 @@ func _update_viewmodel(delta: float) -> void:
 	var pos := bob + Vector3(-_sway.x * 0.4 * still, _sway.y * 0.4 * still, _kick * 0.04)
 	pos += Vector3(0, -0.3, 0.05) * smoothstep(0.0, 1.0, _lower)
 	pos += Vector3(0, -0.12, 0.12) * _wall_lower
-	var rot := Basis(Vector3.RIGHT, _kick * 0.08 * still - _wall_lower * 0.35) * Basis(Vector3.FORWARD, _sway.x * 0.6 * still)
+	var local_vel := global_transform.basis.inverse() * velocity
+	var roll := _sway.x * 0.6 * still - local_vel.x * 0.012 * (1.0 - ads * 0.7)
+	if arm_wound:
+		roll += sin(Time.get_ticks_msec() * 0.0021) * 0.01 * still
+	pos.y -= _land_dip * 0.05
+	var rot := Basis(Vector3.RIGHT, _kick * 0.08 * still - _wall_lower * 0.35) * Basis(Vector3.FORWARD, roll)
 	if not _rappel.is_empty():
 		rot *= Basis(Vector3.FORWARD, sin(_bob * 0.8) * 0.018 * still)
 	vm_root.global_transform = cam.global_transform * Transform3D(rot, pos)
@@ -550,6 +581,7 @@ func _try_fire() -> void:
 	var spread := lerpf(float(w.data.spread) * (1.0 + moving * 0.7), float(w.data.ads_spread), ads) + w.bloom * lerpf(1.0, 0.35, ads)
 	if crouching:
 		spread *= 0.8
+	spread *= (1.0 + suppression * 0.6) * (1.3 if arm_wound else 1.0)
 	var origin := cam.global_position
 	var ends := fire(origin, aim_direction(), spread)
 	Effects.muzzle_flash(vm_gun, vm_gun.get_meta("muzzle"), Assets.R_VIEWMODEL, Effects.flash_kind(w.id))
@@ -561,9 +593,11 @@ func _try_fire() -> void:
 		if randf() < 0.35:
 			Effects.tracer(muzzle_world, e)
 	_kick = 1.0
-	var rec := float(w.data.recoil) * lerpf(1.0, 0.75, ads) * (0.8 if crouching else 1.0)
-	pitch = clampf(pitch + deg_to_rad(rec * randf_range(0.8, 1.15)), -1.45, 1.45)
-	rotate_y(deg_to_rad(randf_range(-1.0, 1.0) * float(w.data.recoil_h)))
+	var kick := w.next_recoil() * lerpf(1.0, 0.75, ads) * (0.8 if crouching else 1.0) * (1.25 if arm_wound else 1.0)
+	var climb := deg_to_rad(kick.y)
+	pitch = clampf(pitch + climb, -1.45, 1.45)
+	_recoil_debt += climb
+	rotate_y(-deg_to_rad(kick.x))
 
 
 ## The spent case (or shell) out of the ejection port, in the viewmodel's layer.
@@ -764,6 +798,12 @@ func _update_interaction(delta: float) -> void:
 					label = "Barricader (%d)" % barricades_left
 					duration = 1.5
 	interact_hint = ("Maintenir %s : %s" % [Assets.key_label("interact"), label]) if kind != "" else ""
+	if kind == "":
+		var door := house.door_facing(cam.global_position, aim_direction())
+		if door:
+			interact_hint = "%s : %s la porte" % [Assets.key_label("interact"), "Fermer" if door.is_open else "Ouvrir"]
+			if Input.is_action_just_pressed("interact"):
+				door.toggle(global_position)
 	if kind == "" or not Input.is_action_pressed("interact"):
 		if busy_action != "":
 			busy_action = ""
@@ -815,6 +855,17 @@ func _facing_panel() -> Destructible:
 
 
 # ---------------------------------------------------------------- damage, death, spectating
+
+func on_landed(speed: float) -> void:
+	_land_dip = clampf((speed - 3.0) / 8.0, 0.15, 0.7)
+
+
+func on_suppressed(_amount: float, at: Vector3) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _whiz_at > 0.07:
+		_whiz_at = now
+		Assets.play3d("whiz", at, -2.0, 14.0, randf_range(0.9, 1.15))
+
 
 func on_damaged(_amount: float, attacker: Combatant) -> void:
 	damage_flash = 1.0

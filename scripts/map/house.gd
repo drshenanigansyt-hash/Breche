@@ -82,6 +82,8 @@ const CAMERAS := [
 ]
 
 const BOUNDS := Rect2(-30, -32, 80, 72)
+## Hard ground outside (street, pavement, drive, garden path), the rest is grass. Same rects as _ground().
+const PAVED := [Rect2(-0.15, -0.15, 20.3, 14.3), Rect2(-30, 20.5, 80, 9.5), Rect2(14.5, 14.15, 5.0, 6.35), Rect2(9.5, 14.15, 1.7, 6.35)]
 
 var walls: Array = []
 var hatches: Array = []
@@ -108,6 +110,8 @@ func build() -> void:
 	_joinery()
 	_exterior_props()
 	_lights()
+	_acoustics()
+	_doors()
 	_window_links()
 	_rappel_routes()
 	Assets.apply_graphics()
@@ -132,6 +136,23 @@ func room_at(p: Vector3) -> String:
 
 func is_inside(p: Vector3) -> bool:
 	return ROOMS.has(room_at(p))
+
+
+## What a foot at `p` stands on, for footsteps and impacts: "wood", "tile", "concrete" or "grass".
+func surface_at(p: Vector3) -> String:
+	var room := room_at(p)
+	if ROOMS.has(room):
+		var floor_tex: String = ROOMS[room][2]
+		if floor_tex.contains("tiles"):
+			return "tile"
+		return "wood" if floor_tex.contains("laminate") else "concrete"
+	if room == "Toit du garage" or p.y > 1.0:
+		return "concrete"
+	var xz := Vector2(p.x, p.z)
+	for r: Rect2 in PAVED:
+		if r.has_point(xz):
+			return "concrete"
+	return "grass"
 
 
 func rappel_near(p: Vector3, facing: Vector3) -> Dictionary:
@@ -696,6 +717,7 @@ func _add_barricade_slot(fl: int, axis: String, fixed: float, o: Array, t: float
 	barricade_slots.append({
 		"xf": Transform3D(basis, origin), "w": o[1] - o[0], "h": o[3] - o[2], "window": o[2] > 0.1,
 		"center": center, "rooms": [front, back], "floor": fl, "exterior": exterior, "node": null, "thickness": t,
+		"door": null,
 	})
 
 
@@ -719,10 +741,36 @@ func _rappel_routes() -> void:
 		})
 
 
+## A door in every doorway up to 1.6 m wide (not the garage). The front doors start shut, some
+## inside ones too; they open into the room (inside ones toward the front of their slot).
+func _doors() -> void:
+	for slot: Dictionary in barricade_slots:
+		if slot.window or float(slot.w) > 1.6:
+			continue
+		var d := Door.new()
+		var swing := 1.0
+		if slot.exterior and not ROOMS.has(slot.rooms[0]):
+			swing = -1.0
+		d.setup(slot, swing, not slot.exterior and randf() < 0.6)
+		geo.add_child(d)
+		slot.door = d
+
+
+## The door the operator at `from` is looking at, within reach.
+func door_facing(from: Vector3, dir: Vector3, reach := 1.9) -> Door:
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * reach, Assets.L_WORLD | Assets.L_BARRICADE)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return null
+	return hit.collider as Door
+
+
 ## Wooden barricade in a doorway or window.
 func place_barricade(slot: Dictionary) -> Destructible:
 	if slot.node != null and is_instance_valid(slot.node) and not (slot.node as Destructible).is_open():
 		return null
+	if slot.get("door") != null and is_instance_valid(slot.door):
+		(slot.door as Door).set_open(true, true)
 	var d := Destructible.new()
 	d.setup(Destructible.Kind.BARRICADE, slot.w, slot.h, 0.06, 0.3, [], {"a": "brown_planks_05", "b": "brown_planks_05", "scale_a": 0.9, "scale_b": 0.9})
 	d.transform = slot.xf
@@ -829,8 +877,12 @@ func _on_surface_changed(d: Destructible) -> void:
 const PROP_HEIGHT := {"steel_frame_shelves_01": 2.0}
 
 
+## Small things that move when pushed, shot or blown: id -> mass in kg.
+const LOOSE := {"cardboard_box_01": 4.0, "korean_fire_extinguisher_01": 9.0, "office_chair": 12.0, "wooden_crate_01": 15.0}
+
+
 func _place(id: String, pos: Vector3, rot_deg := 0.0, collide := true, own := false) -> Node3D:
-	var n := Assets.prop(id, collide, Assets.L_WORLD, PROP_HEIGHT.get(id, 0.0), own)
+	var n := Assets.prop(id, collide or LOOSE.has(id), Assets.L_WORLD, PROP_HEIGHT.get(id, 0.0), own, float(LOOSE.get(id, 0.0)))
 	n.position = pos
 	n.rotation_degrees.y = rot_deg
 	geo.add_child(n)
@@ -1209,6 +1261,29 @@ func _exterior_props() -> void:
 		n.look_at(cam.look, Vector3.UP)
 		n.rotate_object_local(Vector3.UP, PI)
 		n.name = "CamModel_" + str(cam.name)
+
+
+## One reverb volume per room (Assets buses "Room" and "Hall"): sounds made inside ring in it.
+func _acoustics() -> void:
+	for room in ROOMS:
+		var rect: Rect2 = ROOMS[room][1]
+		var a := Area3D.new()
+		a.name = "Acoustic_" + room
+		a.collision_layer = Assets.L_AUDIO
+		a.collision_mask = 0
+		a.monitoring = false
+		a.reverb_bus_enabled = true
+		var big := rect.get_area() >= 40.0
+		a.reverb_bus_name = &"Hall" if big else &"Room"
+		a.reverb_bus_amount = 0.55 if big else 0.45
+		a.reverb_bus_uniformity = 0.3
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(rect.size.x, WALL_H, rect.size.y)
+		cs.shape = box
+		a.add_child(cs)
+		a.position = room_center(room) + Vector3(0, WALL_H * 0.5, 0)
+		add_child(a)
 
 
 func _lights() -> void:

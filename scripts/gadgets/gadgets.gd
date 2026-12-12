@@ -16,7 +16,7 @@ static func use(user: Combatant, id: String) -> String:
 			return _breach(user, false)
 		"lance":
 			return _breach(user, true)
-		"sonar", "frag", "impact":
+		"sonar", "frag", "impact", "smoke":
 			if not user.use_gadget_charge(id):
 				return _none_left(id)
 			var t := Thrown.new()
@@ -121,6 +121,15 @@ static func explode(by: Combatant, pos: Vector3, radius: float, max_damage: floa
 	for g in by.get_tree().get_nodes_in_group("gadgets"):
 		if g is Node3D and not (g as Node).is_queued_for_deletion() and (g as Node3D).global_position.distance_to(pos) < radius * 0.7 and g.has_method("bullet_hit"):
 			g.call("bullet_hit", by, 999.0)
+	for d in by.get_tree().get_nodes_in_group("doors"):
+		var door := d as Door
+		if not door.is_queued_for_deletion() and door.center().distance_to(pos) < maxf(radius * 0.6, wall_radius + 1.0):
+			door.break_apart()
+	for p in by.get_tree().get_nodes_in_group("props"):
+		var rb := p as RigidBody3D
+		var away := rb.global_position + Vector3.UP * 0.2 - pos
+		if away.length() < radius * 1.5:
+			rb.apply_central_impulse(away.normalized() * rb.mass * 6.0 * (1.0 - away.length() / (radius * 1.5)))
 	for c in game.combatants:
 		var cc := c as Combatant
 		if not cc.alive:
@@ -131,7 +140,9 @@ static func explode(by: Combatant, pos: Vector3, radius: float, max_damage: floa
 			continue
 		var factor := _exposure(by, pos, target)
 		if factor > 0.0:
-			cc.take_damage((max_damage * (1.0 - dist / radius) + 8.0) * factor, by)
+			# The direction's length tells the body how hard it is thrown if this kills it.
+			var push := (target - pos).normalized() * (2.0 + 2.0 * (1.0 - dist / radius)) + Vector3.UP
+			cc.take_damage((max_damage * (1.0 - dist / radius) + 8.0) * factor, by, false, push)
 	game.make_noise(pos, 70.0, by)
 
 
@@ -316,7 +327,13 @@ class Thrown extends Area3D:
 		s.radius = 0.12
 		Gadgets._shape(self, s)
 		# Models "sonar", "frag" and "impact"; a stuck sonar points its dome out of the surface (-Z).
-		Gadgets._model(self, kind, Vector3.ZERO)
+		# The smoke grenade is the frag body, longer and painted grey-green.
+		if kind == "smoke":
+			var body := Gadgets._model(self, "frag", Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 1.3))
+			for mi in body.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = Assets.flat(Color(0.42, 0.47, 0.4), 0.6)
+		else:
+			Gadgets._model(self, kind, Vector3.ZERO)
 		user.visual.action("throw")
 		if user is Player:
 			_windup = (user as Player).prepare_throw(kind)
@@ -378,6 +395,12 @@ class Thrown extends Area3D:
 			"impact":
 				if age >= 4.0:
 					_explode()
+			"smoke":
+				if age >= 1.8:
+					var cloud := Smoke.new()
+					user.game.add_child(cloud)
+					cloud.global_position = global_position
+					queue_free()
 			"sonar":
 				if resting:
 					_pulse_t -= delta
@@ -408,6 +431,92 @@ class Thrown extends Area3D:
 		if dmg >= 999.0 or by == null or by.side != user.side:
 			Gadgets._sparks(global_position, Vector3.UP)
 			queue_free()
+
+
+# ---------------------------------------------------------------- smoke
+
+## True when a line of sight from `a` to `b` crosses a smoke cloud thick enough to hide behind.
+static func smoke_blocks(a: Vector3, b: Vector3) -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return false
+	for n in tree.get_nodes_in_group("smoke"):
+		var sm := n as Smoke
+		if sm.radius < 1.0:
+			continue
+		var c := sm.global_position + Vector3.UP * sm.radius * 0.45
+		var p := Geometry3D.get_closest_point_to_segment(c, a, b)
+		if p.distance_to(c) < sm.radius * 0.85:
+			return true
+	return false
+
+
+## A thick cloud: grows for 2 s, holds, thins out over the last 4 s. Billboards everywhere, a fog
+## volume as well where the volumetric fog is on (high quality).
+class Smoke extends Node3D:
+	const LIFE := 18.0
+	const MAX_RADIUS := 3.3
+	var age := 0.0
+	var radius := 0.0
+	var _puffs: Array = []
+	var _fog: FogVolume
+	var _fog_mat: FogMaterial
+
+	func _ready() -> void:
+		add_to_group("smoke")
+		Assets.play3d("smoke", global_position, 0.0, 35.0)
+		if DisplayServer.get_name() == "headless":
+			return
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE
+		for i in 52:
+			var mi := MeshInstance3D.new()
+			mi.mesh = quad
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var mat := StandardMaterial3D.new()
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			mat.billboard_keep_scale = true
+			mat.albedo_texture = Effects._soft_dot()
+			var g := randf_range(0.5, 0.62)
+			mat.albedo_color = Color(g, g, g * 0.97, 0.0)
+			mi.material_override = mat
+			add_child(mi)
+			# Unit offsets in a squashed ball, scaled by the radius each frame.
+			var dir := Vector3(randf_range(-1, 1), randf_range(-0.2, 1.0), randf_range(-1, 1))
+			_puffs.append({"node": mi, "mat": mat, "off": dir.limit_length(1.0) * randf_range(0.1, 0.75),
+				"size": randf_range(2.0, 3.2), "spin": randf_range(-0.3, 0.3), "alpha": randf_range(0.8, 0.95)})
+		if int(Assets.settings.get("quality", 1)) >= 2:
+			_fog = FogVolume.new()
+			_fog.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+			_fog_mat = FogMaterial.new()
+			_fog_mat.density = 0.0
+			_fog_mat.albedo = Color(0.85, 0.86, 0.85)
+			_fog.material = _fog_mat
+			add_child(_fog)
+
+	func _process(delta: float) -> void:
+		age += delta
+		if age >= LIFE:
+			queue_free()
+			return
+		var grow := clampf(age / 2.0, 0.0, 1.0)
+		var fade := clampf((LIFE - age) / 4.0, 0.0, 1.0)
+		radius = MAX_RADIUS * sqrt(grow) * lerpf(0.6, 1.0, fade)
+		var thick := fade * minf(age / 0.6, 1.0)
+		for p: Dictionary in _puffs:
+			var mi := p.node as MeshInstance3D
+			var off: Vector3 = p.off
+			mi.position = off * radius + Vector3(0, radius * 0.45, 0) + Vector3(sin(age * 0.3 + off.x * 4.0), 0.0, cos(age * 0.25 + off.z * 4.0)) * 0.15
+			mi.scale = Vector3.ONE * float(p.size) * (0.4 + 0.6 * grow)
+			var c: Color = (p.mat as StandardMaterial3D).albedo_color
+			c.a = float(p.alpha) * thick
+			(p.mat as StandardMaterial3D).albedo_color = c
+		if _fog:
+			_fog.size = Vector3(radius * 2.2, radius * 1.5, radius * 2.2)
+			_fog.position = Vector3(0, radius * 0.45, 0)
+			_fog_mat.density = 2.5 * thick
 
 
 # ---------------------------------------------------------------- deployable shield

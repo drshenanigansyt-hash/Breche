@@ -8,7 +8,11 @@ const L_HITBOX := 4
 const L_BARRICADE := 8
 const L_GADGET := 16
 const L_DRONE := 32
-const BULLET_MASK := L_WORLD | L_HITBOX | L_BARRICADE | L_GADGET | L_DRONE
+const L_AUDIO := 64  # room volumes giving their reverb to the sounds played inside
+const L_PROP := 128  # loose props (cardboard boxes, chairs): pushed, shot and blown about
+const BULLET_MASK := L_WORLD | L_HITBOX | L_BARRICADE | L_GADGET | L_DRONE | L_PROP
+## What muffles a sound between its source and the listener.
+const OCCLUDE_MASK := L_WORLD | L_BARRICADE
 const SIGHT_MASK := L_WORLD | L_BARRICADE
 
 # Render layers (bit values).
@@ -40,6 +44,7 @@ var _anim_lib: AnimationLibrary
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_inputs()
+	_setup_audio()
 	load_settings()
 
 
@@ -109,29 +114,36 @@ func apply_volume() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings.volume), 0.001)))
 
 
-## Graphics quality 0 (low), 1 (medium), 2 (high): resolution scale, anti-aliasing, shadows and
-## the costly screen effects. Applied live to whatever is in the scene tree.
+## Graphics quality 0 (low), 1 (medium), 2 (high), 3 (ultra): resolution scale, anti-aliasing, shadows,
+## the costly screen effects, and at ultra real-time global illumination (SDFGI) instead of SSIL.
+## Applied live to whatever is in the scene tree.
 func apply_graphics() -> void:
-	var q := clampi(int(settings.quality), 0, 2)
+	var q := clampi(int(settings.quality), 0, 3)
 	var root := get_tree().root
 	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == 0 else Viewport.SCALING_3D_MODE_BILINEAR
 	root.scaling_3d_scale = 0.75 if q == 0 else 1.0
-	root.msaa_3d = Viewport.MSAA_2X if q == 2 else Viewport.MSAA_DISABLED
+	root.msaa_3d = Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED
 	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 else Viewport.SCREEN_SPACE_AA_SMAA
-	root.positional_shadow_atlas_size = 4096 if q == 2 else 2048
-	RenderingServer.directional_shadow_atlas_set_size(4096 if q == 2 else 2048, true)
+	root.positional_shadow_atlas_size = 4096 if q >= 2 else 2048
+	RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 2 else 2048, true)
 	RenderingServer.environment_set_ssao_quality(
-		[RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH][q],
+		[RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH, RenderingServer.ENV_SSAO_QUALITY_HIGH][q],
 		q < 2, 0.5, 2, 50.0, 300.0)
 	for we in get_tree().get_nodes_in_group("world_env"):
 		var env := (we as WorldEnvironment).environment
 		env.ssao_enabled = q >= 1
-		env.ssil_enabled = q >= 2
+		env.ssil_enabled = q == 2
 		env.volumetric_fog_enabled = q >= 2
+		env.sdfgi_enabled = q >= 3
+		if q >= 3:
+			env.sdfgi_use_occlusion = true
+			env.sdfgi_cascades = 4
+			env.sdfgi_min_cell_size = 0.15
+			env.sdfgi_energy = 0.9
 	for l in get_tree().get_nodes_in_group("room_light"):
 		(l as Light3D).shadow_enabled = q >= 1
 	for vp in get_tree().get_nodes_in_group("viewmodel_vp"):
-		(vp as SubViewport).msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+		(vp as SubViewport).msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][q]
 
 
 ## The world's look (sky, tonemap, adjustments) for the first-person arms, without the screen
@@ -317,11 +329,29 @@ func _small_map(tex: Texture2D) -> Image:
 
 
 ## A Poly Haven model (or, with `own`, one of the game's own) at real scale. With `collide`, a static
-## box matching its bounds is added.
-func prop(id: String, collide := false, layer := L_WORLD, height := 0.0, own := false) -> Node3D:
+## box matching its bounds is added; with a `mass`, it is a loose prop instead (RigidBody3D on L_PROP).
+func prop(id: String, collide := false, layer := L_WORLD, height := 0.0, own := false, mass := 0.0) -> Node3D:
 	var inst: Node3D = model(id) if own else scene("%smodels/%s/%s.gltf" % [PH, id, id]).instantiate()
 	if height > 0.0:
 		inst.scale = Vector3.ONE * (height / maxf(aabb_of(inst).size.y, 0.01))
+	if collide and mass > 0.0:
+		var rb := RigidBody3D.new()
+		rb.collision_layer = L_PROP
+		rb.collision_mask = L_WORLD | L_BARRICADE | L_PROP | L_BODY
+		rb.mass = mass
+		rb.add_to_group("props")
+		rb.add_child(inst)
+		var bounds := aabb_of(inst)
+		bounds = AABB(bounds.position * inst.scale, bounds.size * inst.scale)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = bounds.size.max(Vector3.ONE * 0.05)
+		cs.shape = bs
+		cs.position = bounds.get_center()
+		rb.add_child(cs)
+		rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+		rb.center_of_mass = bounds.get_center() - Vector3(0, bounds.size.y * 0.15, 0)
+		return rb
 	if collide:
 		var root := StaticBody3D.new()
 		root.collision_layer = layer
@@ -437,6 +467,70 @@ func anim_library() -> AnimationLibrary:
 
 # ---------------------------------------------------------------- sounds
 
+## Buses: sounds heard through one wall, through two or more (darker), and the room reverbs that
+## House gives its rooms (Area3D on L_AUDIO): "Room" for small rooms, "Hall" for the large ones.
+func _setup_audio() -> void:
+	if AudioServer.get_bus_index("Muffled") >= 0:
+		return
+	var lp1 := AudioEffectLowPassFilter.new()
+	lp1.cutoff_hz = 1100.0
+	_add_bus("Muffled", [lp1])
+	var lp2 := AudioEffectLowPassFilter.new()
+	lp2.cutoff_hz = 420.0
+	lp2.db = AudioEffectFilter.FILTER_24DB
+	_add_bus("Muffled2", [lp2])
+	var small := AudioEffectReverb.new()
+	small.room_size = 0.32
+	small.damping = 0.6
+	small.spread = 0.7
+	small.hipass = 0.2
+	small.predelay_msec = 12.0
+	small.dry = 0.0
+	small.wet = 0.32
+	_add_bus("Room", [small])
+	var big := AudioEffectReverb.new()
+	big.room_size = 0.6
+	big.damping = 0.45
+	big.spread = 0.8
+	big.hipass = 0.15
+	big.predelay_msec = 22.0
+	big.dry = 0.0
+	big.wet = 0.38
+	_add_bus("Hall", [big])
+
+
+func _add_bus(bus_name: String, effects: Array) -> void:
+	var i := AudioServer.bus_count
+	AudioServer.add_bus(i)
+	AudioServer.set_bus_name(i, bus_name)
+	AudioServer.set_bus_send(i, "Master")
+	for e in effects:
+		AudioServer.add_bus_effect(i, e)
+
+
+## Walls, floors and barricades between a sound and the listener (the current camera), at most 3.
+func walls_between(pos: Vector3) -> int:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or not cam.is_inside_tree():
+		return 0
+	var to := cam.global_position
+	var from := pos
+	var line := to - from
+	if line.length() < 0.3:
+		return 0
+	from += line.normalized() * 0.15
+	var space := cam.get_world_3d().direct_space_state
+	var exclude: Array[RID] = []
+	var count := 0
+	while count < 3:
+		var q := PhysicsRayQueryParameters3D.create(from, to, OCCLUDE_MASK, exclude)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			break
+		count += 1
+		exclude.append(hit.rid)
+	return count
+
 func sfx(sound_name: String) -> AudioStream:
 	if not _sounds.has(sound_name):
 		var path := "res://sounds/%s.wav" % sound_name
@@ -454,11 +548,20 @@ func play3d(sound_name: String, pos: Vector3, volume_db := 0.0, max_distance := 
 		return
 	var p := AudioStreamPlayer3D.new()
 	p.stream = stream
-	p.volume_db = volume_db
 	p.max_distance = max_distance
 	p.unit_size = 6.0
 	p.pitch_scale = pitch * randf_range(0.95, 1.05)
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	p.area_mask = L_AUDIO
+	# Heard through walls: quieter and darker, the more walls the darker.
+	var walls := walls_between(pos)
+	if walls == 1:
+		p.bus = &"Muffled"
+		volume_db -= 4.0
+	elif walls >= 2:
+		p.bus = &"Muffled2"
+		volume_db -= 7.0 + 3.0 * (walls - 2)
+	p.volume_db = volume_db
 	tree.current_scene.add_child(p)
 	p.global_position = pos
 	p.play()

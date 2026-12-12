@@ -26,8 +26,9 @@ Jeu de tir tactique en 5 contre 5 : une équipe attaque une maison pour poser un
 | A / E | se pencher |
 | Clic gauche / droit | tirer / viser |
 | R | recharger |
+| F | ouvrir / fermer une porte |
 | F (maintenir) | renforcer, barricader, poser / désactiver le désamorceur |
-| V | coup de crosse (casse les barricades et les murs fragiles) |
+| V | coup de crosse (casse les barricades et les murs fragiles, enfonce les portes) |
 | & / é (1 / 2) | arme principale / secondaire |
 | " / ' (3 / 4) | gadget d'opérateur / gadget secondaire |
 | ( (5) | drone (attaque) ou caméras (défense) |
@@ -37,8 +38,19 @@ Jeu de tir tactique en 5 contre 5 : une équipe attaque une maison pour poser un
 
 ## Opérateurs
 
-- Attaque : **TORCHE** (lance thermique qui ouvre les murs renforcés, charges de brèche), **RADAR** (balises sonar, grenades), **RECRUE**.
+- Attaque : **TORCHE** (lance thermique qui ouvre les murs renforcés, charges de brèche), **RADAR** (balises sonar, grenades), **RECRUE** (charge de brèche, fumigènes).
 - Défense : **REMPART** (boucliers, barbelés, renforce 2× plus vite, +4 renforts), **GRELOT** (fils d'alarme, grenades d'impact), **RECRUE**.
+
+## Réalisme
+
+- **Son** : pas différents selon le sol (carrelage, parquet, béton, herbe) et l'allure (accroupi presque muet, course bruyante), réception d'une chute. Les sons entendus à travers un mur sont étouffés, à travers deux murs encore plus. Chaque pièce a sa réverbération. Les tirs laissent un écho : court à l'intérieur, long roulement dehors, entendu de loin.
+- **Tir** : chaque arme a son recul répétable (montée, puis dérive à droite ou à gauche selon l'arme) ; après une rafale le canon redescend en partie, et tirer la souris vers le bas compense. Une balle qui passe près claque et siffle, trouble la visée et assombrit les bords de l'écran (suppression) ; les bots aussi la subissent.
+- **Blessures** : une balle dans la jambe fait boiter (plus lent, pas de sprint), dans le bras fait trembler la visée et monter le recul, jusqu'à la fin de la manche. Les membres encaissent un peu moins que le torse.
+- **Corps** : les morts tombent en poupée de chiffon, poussés par le dernier impact ; l'arme tombe de la main.
+- **Mouvement** : élan au départ et au freinage, léger balancement de la tête en marchant, tassement à la réception.
+- **Décor** : portes battantes (F pour ouvrir ou fermer, les bots ouvrent celles qui les gênent, les balles les traversent, coups de crosse et explosions les brisent), cartons, caisse, chaise de bureau et extincteur qui se poussent, se renversent sous les balles et volent aux explosions. Impacts propres à chaque sol (carrelage, bois, béton).
+- **Fumigène** (Recrue en attaque) : un épais nuage pendant 18 s que ni les joueurs ni les bots ne voient au travers.
+- **Qualité graphique** (Options) : Basse, Moyenne, Haute, et Ultra avec éclairage global en temps réel (SDFGI).
 
 ## Ce qui manque encore
 

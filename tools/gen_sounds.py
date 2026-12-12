@@ -280,6 +280,66 @@ def build():
 	cs = env(noise(0.14), 0.001, 0.05, 0.05)
 	mix(cs, click(3000, 0.01), 0.0, 1.2)
 	s["camera_switch"] = cs
+	# Footsteps by surface (Combatant picks one with House.surface_at).
+	sw = thud(105, 0.045)
+	mix(sw, env(bandpass(noise(0.12), 300, 1300), 0.002, 0.03), 0.004, 0.5)
+	mix(sw, env(bandpass(noise(0.06), 1800, 3200), 0.001, 0.008), 0.012, 0.15)
+	s["step_wood"] = sw
+	stl = thud(80, 0.025)
+	mix(stl, env(bandpass(noise(0.05), 2200, 6500), 0.0004, 0.007), 0.002, 0.75)
+	mix(stl, env(bandpass(noise(0.05), 2600, 7000), 0.0004, 0.005), 0.028, 0.35)
+	s["step_tile"] = stl
+	sc = thud(70, 0.03)
+	mix(sc, env(bandpass(noise(0.12), 700, 3200), 0.001, 0.025), 0.003, 0.7)
+	for _ in range(6):
+		mix(sc, env(highpass(noise(0.01), 3000), 0.0003, 0.003), random.uniform(0.0, 0.06), random.uniform(0.1, 0.3))
+	s["step_concrete"] = sc
+	sg = env(bandpass(noise(0.22), 1200, 6000), 0.018, 0.06)
+	mix(sg, thud(60, 0.03), 0.0, 0.35)
+	for _ in range(10):
+		mix(sg, env(bandpass(noise(0.015), 2500, 7000), 0.001, 0.004), random.uniform(0.0, 0.15), random.uniform(0.15, 0.4))
+	s["step_grass"] = sg
+	ld = thud(65, 0.08)
+	mix(ld, env(lowpass(noise(0.2), 900), 0.001, 0.05), 0, 0.8)
+	mix(ld, env(bandpass(noise(0.1), 800, 3000), 0.001, 0.02), 0.01, 0.4)
+	s["land"] = ld
+	bf = thud(70, 0.09)
+	mix(bf, env(lowpass(noise(0.3), 700), 0.002, 0.08), 0.0, 0.9)
+	mix(bf, thud(85, 0.05), 0.16, 0.5)
+	s["body_fall"] = bf
+	# A bullet passing close: a sharp supersonic crack, then the whine falling away.
+	wz = env(highpass(noise(0.03), 4000), 0.0002, 0.004)
+	mix(wz, env(tone(lambda t: 5200 - t * 9000, 0.18, "tri"), 0.003, 0.05), 0.004, 0.35)
+	mix(wz, env(bandpass(noise(0.2), 1500, 5000), 0.01, 0.05), 0.006, 0.4)
+	s["whiz"] = wz
+	# Gunshot tails: heard after the shot (played with it). Outside a long rolling echo, inside a short slap.
+	to = silence(2.4)
+	for i, (at, g) in enumerate([(0.06, 1.0), (0.21, 0.7), (0.43, 0.5), (0.71, 0.35), (1.05, 0.22)]):
+		mix(to, env(lowpass(noise(0.9), 900 - i * 120), 0.02, 0.25 + i * 0.05), at, g)
+	mix(to, env(tone(lambda t: 60 - t * 8, 1.5), 0.03, 0.4), 0.05, 0.4)
+	s["tail_out"] = lowpass(to, 1400)
+	ti = silence(0.7)
+	for at, g in [(0.012, 1.0), (0.027, 0.8), (0.045, 0.6), (0.07, 0.4)]:
+		mix(ti, env(bandpass(noise(0.3), 300, 2400), 0.001, 0.06), at, g)
+	s["tail_in"] = ti
+	# Doors and props.
+	do = env(bandpass(noise(0.5), 600, 2200), 0.05, 0.15, 0.15)
+	do = [v * (0.6 + 0.4 * math.sin(i / SR * 70)) for i, v in enumerate(do)]
+	mix(do, click(1600, 0.02), 0.0, 0.6)
+	s["door_open"] = do
+	dc = thud(95, 0.07)
+	mix(dc, click(1900, 0.015), 0.01, 0.9)
+	mix(dc, env(bandpass(noise(0.1), 500, 1800), 0.001, 0.03), 0.0, 0.6)
+	s["door_close"] = dc
+	ph = thud(140, 0.04)
+	mix(ph, env(bandpass(noise(0.08), 700, 2600), 0.0005, 0.02), 0, 0.6)
+	s["prop_hit"] = ph
+	# Smoke grenade: pop, then a long hiss that fades.
+	sm = click(1200, 0.03)
+	hiss = highpass(noise(4.5), 1800)
+	hiss = [v * min(1.0, i / (SR * 0.15)) * math.exp(-i / (SR * 2.0)) for i, v in enumerate(hiss)]
+	mix(sm, hiss, 0.05, 0.5)
+	s["smoke"] = sm
 	return s
 
 

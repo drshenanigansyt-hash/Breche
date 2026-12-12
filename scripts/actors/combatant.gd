@@ -34,6 +34,11 @@ var carries_defuser := false
 var busy_action := ""  # "plant", "disable", "reinforce", "barricade": blocks shooting
 var visual: CharacterVisual
 var last_attacker: Combatant
+## Bullets passing close: 0..1, fades. Shakes the aim and widens the spread.
+var suppression := 0.0
+## Wounds until the end of the round: a leg limps (slower, no sprint), an arm shakes the aim.
+var leg_wound := false
+var arm_wound := false
 
 var _col: CollisionShape3D
 var _capsule: CapsuleShape3D
@@ -43,7 +48,10 @@ var _head_shape: CollisionShape3D
 var _body_shape: CollisionShape3D
 var _step_timer := 0.0
 var _was_reloading := false
-var _last_hit_dir := Vector3.ZERO
+var _last_hit_dir := Vector3.ZERO  # length > 1 for blasts (a harder push on the body)
+var _last_hit_pos := Vector3.INF
+var _was_on_floor := true
+var _fall_speed := 0.0
 
 
 func setup(p_game: Node, p_side: int, p_op: String, primary: String, p_name: String) -> void:
@@ -59,7 +67,7 @@ func setup(p_game: Node, p_side: int, p_op: String, primary: String, p_name: Str
 	gadgets = {op.unique: int(op.unique_count)}
 	gadgets[op.extra] = int(gadgets.get(op.extra, 0)) + int(op.extra_count)
 	collision_layer = Assets.L_BODY
-	collision_mask = Assets.L_WORLD | Assets.L_BARRICADE | Assets.L_BODY | Assets.L_GADGET
+	collision_mask = Assets.L_WORLD | Assets.L_BARRICADE | Assets.L_BODY | Assets.L_GADGET | Assets.L_PROP
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50)
 	_capsule = CapsuleShape3D.new()
@@ -143,12 +151,72 @@ func update_body(delta: float) -> void:
 		elif _was_reloading and not w.reloading() and w.ammo < int(w.data.mag):
 			visual.cancel_reload()
 		_was_reloading = w.reloading()
-	if is_on_floor() and Vector2(velocity.x, velocity.z).length() > 2.2 and not crouching:
-		_step_timer -= delta
-		if _step_timer <= 0.0:
-			_step_timer = 0.38 if Vector2(velocity.x, velocity.z).length() < 4.5 else 0.3
-			Assets.play3d("step", global_position, -10.0 if is_player else -4.0, 22.0)
-			game.make_noise(global_position, 9.0, self)
+	suppression = maxf(suppression - delta * 0.45, 0.0)
+	_footsteps(delta)
+
+
+## One step per stride on the surface underfoot: crouched steps are faint, running ones loud.
+## A landing after a fall thuds.
+func _footsteps(delta: float) -> void:
+	var on_floor := is_on_floor()
+	if not on_floor:
+		_fall_speed = maxf(_fall_speed, -velocity.y)
+	elif not _was_on_floor:
+		if _fall_speed > 3.5 and alive:
+			Assets.play3d("land", global_position, (-8.0 if is_player else -2.0) + minf(_fall_speed - 3.5, 6.0), 28.0)
+			game.make_noise(global_position, 12.0, self)
+			on_landed(_fall_speed)
+		_fall_speed = 0.0
+	_was_on_floor = on_floor
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if not on_floor or speed < 0.6 or not alive:
+		_step_timer = minf(_step_timer, 0.12)
+		return
+	var stride := 0.8 if crouching else (1.55 if speed > 4.5 else 1.25)
+	_step_timer -= delta
+	if _step_timer > 0.0:
+		return
+	_step_timer = stride / speed
+	var vol := -14.0 if crouching else (3.0 if speed > 4.5 else 0.0)
+	var surface := house.surface_at(global_position) if house else "wood"
+	Assets.play3d("step_" + surface, global_position, vol + (-10.0 if is_player else -4.0), 26.0, randf_range(0.92, 1.08))
+	game.make_noise(global_position, 3.0 if crouching else (14.0 if speed > 4.5 else 9.0), self)
+
+
+## Overridden: a fall just ended at `speed` m/s.
+func on_landed(_speed: float) -> void:
+	pass
+
+
+## Characters shove the loose props they walk into (called after move_and_slide).
+func push_props() -> void:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var rb := c.get_collider() as RigidBody3D
+		if rb:
+			var push := -c.get_normal()
+			push.y = maxf(push.y, 0.0)
+			rb.apply_impulse(push * 40.0 * get_physics_process_delta_time(), c.get_position() - rb.global_position)
+
+
+## A bullet went by at `distance` m (closest point `at`).
+func suppress(amount: float, at: Vector3) -> void:
+	suppression = minf(suppression + amount, 1.0)
+	on_suppressed(amount, at)
+
+
+func on_suppressed(_amount: float, _at: Vector3) -> void:
+	pass
+
+
+## Which part of the body a hit on the body hitbox landed on: "leg", "arm" or "torso".
+func hit_zone(p: Vector3) -> String:
+	var local := global_transform.affine_inverse() * p
+	if local.y < eye_height() * 0.55:
+		return "leg"
+	if absf(local.x - lean * 0.12) > 0.19:
+		return "arm"
+	return "torso"
 
 
 func move_speed() -> float:
@@ -159,6 +227,8 @@ func move_speed() -> float:
 		s *= 0.7
 	if float(game.clock) < slowed_until:
 		s *= 0.35
+	if leg_wound:
+		s *= 0.82
 	if busy_action != "":
 		s = 0.0
 	return s
@@ -181,11 +251,34 @@ func fire(origin: Vector3, dir: Vector3, spread: float) -> Array:
 	for i in int(w.data.pellets):
 		var d := spread_dir(dir, spread)
 		ends.append(shoot_ray(origin, d, float(w.data.damage), float(w.data.wall_damage), float(w.data.range)))
-	Assets.play3d(w.data.sound, origin, 0.0 if not is_player else -3.0, 90.0)
+	Assets.play3d(w.data.sound, origin, 0.0 if not is_player else -3.0, 120.0)
+	# The shot's echo: a short slap off the walls indoors, a long roll outside heard far away.
+	var inside := house != null and house.is_inside(origin)
+	Assets.play3d("tail_in" if inside else "tail_out", origin, -6.0 if inside else -3.0, 60.0 if inside else 220.0)
 	game.make_noise(origin, 40.0, self)
+	_suppress_near(origin, ends)
 	if visual:
 		visual.flash()
 	return ends
+
+
+## Enemies a bullet of this shot went close by are suppressed (once per shot, by the nearest pellet).
+func _suppress_near(origin: Vector3, ends: Array) -> void:
+	for c in game.combatants:
+		var cc := c as Combatant
+		if cc == self or not cc.alive or cc.side == side:
+			continue
+		var head := cc.eye_position()
+		var best := 1e9
+		var at := Vector3.ZERO
+		for e in ends:
+			var p := Geometry3D.get_closest_point_to_segment(head, origin, e as Vector3)
+			var dd := p.distance_to(head)
+			if dd < best:
+				best = dd
+				at = p
+		if best < 1.8 and origin.distance_to(at) > 2.5:
+			cc.suppress((1.8 - best) / 1.8 * 0.32, at)
 
 
 static func spread_dir(dir: Vector3, degrees: float) -> Vector3:
@@ -224,7 +317,16 @@ func shoot_ray(origin: Vector3, dir: Vector3, damage: float, wall_damage: float,
 				continue
 			var dist := origin.distance_to(pos)
 			var mult := 1.0 if dist <= falloff else maxf(0.55, 1.0 - (dist - falloff) / falloff * 0.45)
-			target.take_damage(dmg * mult, self, bool((col as Area3D).get_meta("head")), dir)
+			var head := bool((col as Area3D).get_meta("head"))
+			var zone := "head" if head else target.hit_zone(pos)
+			mult *= {"leg": 0.75, "arm": 0.85}.get(zone, 1.0)
+			if dmg * mult >= 15.0:
+				if zone == "leg":
+					target.leg_wound = true
+				elif zone == "arm":
+					target.arm_wound = true
+			target._last_hit_pos = pos
+			target.take_damage(dmg * mult, self, head, dir)
 			Effects.burst(pos, -dir, Color(0.35, 0.08, 0.08), 4, 0.03, false)
 			if is_player:
 				game.player_hit_marker(bool((col as Area3D).get_meta("head")))
@@ -237,11 +339,33 @@ func shoot_ray(origin: Vector3, dir: Vector3, damage: float, wall_damage: float,
 				dmg *= 0.7
 				continue
 			return pos
+		if col is Door:
+			# Thin wood: the bullet goes through, a little weaker, and leaves a hole on both faces.
+			var door := col as Door
+			Effects.bullet_hole(pos, hit.normal, door, "wood")
+			Effects.burst(pos, hit.normal, Color(0.5, 0.36, 0.22), 3, 0.02, false, "wood")
+			door.damage(dmg * 0.25)
+			exclude.append(door.get_rid())
+			from = pos
+			dmg *= 0.8
+			continue
+		if col is RigidBody3D:
+			var rb := col as RigidBody3D
+			rb.apply_impulse(dir * clampf(dmg * 0.05, 0.8, 4.0), pos - rb.global_position)
+			Effects.bullet_hole(pos, hit.normal, rb, "wood")
+			Effects.burst(pos, hit.normal, Color(0.55, 0.45, 0.32), 3, 0.02, false, "wood")
+			Assets.play3d("prop_hit", pos, -6.0, 25.0)
+			return pos
 		if col is Node and (col as Node).has_method("bullet_hit"):
 			(col as Node).call("bullet_hit", self, dmg)
 			return pos
-		Effects.burst(pos, hit.normal, Color(0.7, 0.68, 0.62), 3, 0.025, false, "plaster")
-		Effects.bullet_hole(pos, hit.normal, null)
+		var kind := "plaster"
+		var n: Vector3 = hit.normal
+		if n.y > 0.7 and house:
+			kind = {"wood": "wood", "tile": "tile", "concrete": "masonry", "grass": "earth"}.get(house.surface_at(pos), "plaster")
+		Effects.burst(pos, n, Color(0.7, 0.68, 0.62) if kind != "earth" else Color(0.35, 0.28, 0.2), 3, 0.025, false, "wood" if kind == "wood" else "plaster")
+		if kind != "earth":
+			Effects.bullet_hole(pos, n, null, kind)
 		return pos
 	return from
 
@@ -286,10 +410,15 @@ func die(killer: Combatant, headshot := false) -> void:
 		killer.kills += 1
 		killer.score += 100
 	if visual:
-		# Shot from behind: falls forward.
-		var facing := -global_transform.basis.z
-		visual.play_death(_last_hit_dir.length() > 0.01 and _last_hit_dir.normalized().dot(facing) > 0.2)
+		# The body goes limp and takes the hit's push; an animated fall if it has no ragdoll.
+		var push := _last_hit_dir * 22.0 if _last_hit_dir.length() > 0.01 else Vector3.ZERO
+		var at := _last_hit_pos if _last_hit_pos != Vector3.INF else chest_position()
+		if not visual.ragdoll(push, at, velocity):
+			var facing := -global_transform.basis.z
+			visual.play_death(_last_hit_dir.length() > 0.01 and _last_hit_dir.normalized().dot(facing) > 0.2)
 	Assets.play3d("death", global_position + Vector3.UP, -2.0, 30.0)
+	var fall_at := global_position
+	get_tree().create_timer(0.45, false).timeout.connect(func(): Assets.play3d("body_fall", fall_at, -3.0, 25.0))
 	died.emit(self, killer, headshot)
 
 
@@ -308,8 +437,16 @@ func melee() -> void:
 	var col: Object = hit.collider
 	if col is Area3D and (col as Area3D).has_meta("owner"):
 		var t := (col as Area3D).get_meta("owner") as Combatant
+		t._last_hit_pos = hit.position
 		t.take_damage(55.0, self, false, dir)
 		Assets.play3d("melee_hit", hit.position, 0.0, 25.0)
+	elif col is Door:
+		(col as Door).kick(self)
+		Assets.play3d("melee_hit", hit.position, 0.0, 30.0)
+	elif col is RigidBody3D:
+		var rb := col as RigidBody3D
+		rb.apply_impulse(dir * 6.0, (hit.position as Vector3) - rb.global_position)
+		Assets.play3d("prop_hit", hit.position, 0.0, 25.0)
 	elif col is Destructible:
 		var d := col as Destructible
 		if d.kind == Destructible.Kind.BARRICADE:

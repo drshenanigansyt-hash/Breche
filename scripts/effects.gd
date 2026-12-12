@@ -370,7 +370,7 @@ static func bullet_hole(pos: Vector3, normal: Vector3, parent: Node3D, kind := "
 static func _impact_mat(kind: String) -> StandardMaterial3D:
 	if _impact_mats.has(kind):
 		return _impact_mats[kind]
-	var rim: Color = {"wood": Color(0.47, 0.31, 0.17), "masonry": Color(0.51, 0.34, 0.28)}.get(kind, Color(0.71, 0.66, 0.59))
+	var rim: Color = {"wood": Color(0.47, 0.31, 0.17), "masonry": Color(0.51, 0.34, 0.28), "tile": Color(0.86, 0.86, 0.84)}.get(kind, Color(0.71, 0.66, 0.59))
 	var tex := Image.create_empty(48, 48, false, Image.FORMAT_RGBA8)
 	for y in 48:
 		for x in 48:

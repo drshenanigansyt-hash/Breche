@@ -93,6 +93,7 @@ func _physics_process(delta: float) -> void:
 		_idle_scan(delta)
 	_face(_look, delta)
 	move_and_slide()
+	push_props()
 	if game.is_in_wire(self):
 		slowed_until = game.clock + 0.2
 	_check_stuck(delta)
@@ -157,6 +158,8 @@ func can_see(c: Combatant) -> bool:
 		return false
 	var space := get_world_3d().direct_space_state
 	for p in [c.eye_position(), c.chest_position()]:
+		if Gadgets.smoke_blocks(eye, p):
+			continue
 		var q := PhysicsRayQueryParameters3D.create(eye, p, Assets.SIGHT_MASK, [get_rid()])
 		if space.intersect_ray(q).is_empty():
 			return true
@@ -411,7 +414,7 @@ func _combat(delta: float) -> bool:
 	if _burst_pause > 0.0:
 		return true
 	if w.can_fire():
-		var spread := float(w.data.ads_spread) + float(s.error) + w.bloom * 0.5
+		var spread := (float(w.data.ads_spread) + float(s.error) + w.bloom * 0.5) * (1.0 + suppression * 1.2) * (1.3 if arm_wound else 1.0)
 		fire(eye, _look, spread)
 		_burst += 1
 		var burst_len := 4 if bool(w.data.auto) else 1
@@ -419,6 +422,22 @@ func _combat(delta: float) -> bool:
 			_burst = 0
 			_burst_pause = randf_range(0.12, 0.3) if bool(w.data.auto) else randf_range(0.2, 0.45)
 	return true
+
+
+## Bullets cracking past: the bot looks for where they came from, ducks, and its aim suffers.
+func on_suppressed(amount: float, _at: Vector3) -> void:
+	var shooter := Vector3.INF
+	for c in game.alive_of(1 - side):
+		var cc := c as Combatant
+		if cc.weapon().since_shot < 0.05:
+			shooter = cc.global_position
+			break
+	if shooter != Vector3.INF:
+		hear(shooter)
+	if _target != null:
+		_reaction += amount * 0.25
+	if suppression > 0.5 and randf() < 0.4:
+		_crouch_peek = true
 
 
 func on_damaged(_amount: float, attacker: Combatant) -> void:
