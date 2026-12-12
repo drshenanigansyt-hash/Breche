@@ -326,14 +326,8 @@ class Thrown extends Area3D:
 		var s := SphereShape3D.new()
 		s.radius = 0.12
 		Gadgets._shape(self, s)
-		# Models "sonar", "frag" and "impact"; a stuck sonar points its dome out of the surface (-Z).
-		# The smoke grenade is the frag body, longer and painted grey-green.
-		if kind == "smoke":
-			var body := Gadgets._model(self, "frag", Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 1.3))
-			for mi in body.find_children("*", "MeshInstance3D", true, false):
-				(mi as MeshInstance3D).material_override = Assets.flat(Color(0.42, 0.47, 0.4), 0.6)
-		else:
-			Gadgets._model(self, kind, Vector3.ZERO)
+		# Models "sonar", "frag", "impact" and "smoke"; a stuck sonar points its dome out of the surface (-Z).
+		Gadgets._model(self, kind, Vector3.ZERO)
 		user.visual.action("throw")
 		if user is Player:
 			_windup = (user as Player).prepare_throw(kind)

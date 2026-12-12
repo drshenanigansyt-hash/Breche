@@ -7,6 +7,10 @@ extends AnimatableBody3D
 const OPEN_ANGLE := 1.66  # radians, about 95 degrees: the leaf stands off the wall
 const SWING_TIME := 0.45
 const THICKNESS := 0.045
+## Size of door.glb before it is fitted to a doorway.
+const MODEL_W := 0.9
+const MODEL_H := 2.0
+const MODEL_T := 0.034
 
 var slot: Dictionary
 var is_open := false
@@ -41,43 +45,32 @@ func setup(p_slot: Dictionary, p_swing: float, start_open: bool) -> void:
 	cs.shape = box
 	cs.position = Vector3(width * 0.5, height * 0.5, 0)
 	add_child(cs)
-	var leaf := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = box.size
-	leaf.mesh = bm
-	leaf.material_override = Assets.flat(Color(0.9, 0.88, 0.83), 0.5)
-	leaf.position = cs.position
-	add_child(leaf)
-	# Two recessed panels on each face, and a handle on both sides.
-	var panel_mat := Assets.flat(Color(0.84, 0.82, 0.77), 0.55)
-	for y in [height * 0.28, height * 0.7]:
-		for z in [-1.0, 1.0]:
-			var p := MeshInstance3D.new()
-			var pm := BoxMesh.new()
-			pm.size = Vector3(width * 0.66, height * 0.32, 0.006)
-			p.mesh = pm
-			p.material_override = panel_mat
-			p.position = Vector3(width * 0.5, y, z * (THICKNESS * 0.5 + 0.002))
-			add_child(p)
-	var metal := Assets.flat(Color(0.72, 0.7, 0.66), 0.3, 0.9)
-	for z in [-1.0, 1.0]:
-		var h := MeshInstance3D.new()
-		var hm := BoxMesh.new()
-		hm.size = Vector3(0.13, 0.022, 0.022)
-		h.mesh = hm
-		h.material_override = metal
-		h.position = Vector3(width - 0.12, 1.0, z * (THICKNESS * 0.5 + 0.035))
-		add_child(h)
-		var rose := MeshInstance3D.new()
-		var rm := BoxMesh.new()
-		rm.size = Vector3(0.05, 0.05, 0.03)
-		rose.mesh = rm
-		rose.material_override = metal
-		rose.position = Vector3(width - 0.07, 1.0, z * (THICKNESS * 0.5 + 0.012))
-		add_child(rose)
+	_build_model()
 	if start_open:
 		_set_angle(OPEN_ANGLE)
 		is_open = true
+
+
+## door.glb (0.9 x 2.0 m, origin on the hinge at the bottom, leaf along +X): the leaf and its panels
+## stretch to the doorway, the handles keep their size and stay at the same distance from the edge.
+func _build_model() -> void:
+	var model := Assets.model("door")
+	var leaf := Node3D.new()
+	leaf.name = "Vantail"
+	leaf.scale = Vector3(width / MODEL_W, height / MODEL_H, THICKNESS / MODEL_T)
+	add_child(leaf)
+	for c in model.get_children():
+		var part := c as Node3D
+		if part == null:
+			continue
+		model.remove_child(part)
+		if part.name.begins_with("Vantail") or part.name.begins_with("Panneau"):
+			leaf.add_child(part)
+		else:
+			part.position.x += width - MODEL_W
+			part.position.z *= THICKNESS / MODEL_T
+			add_child(part)
+	model.free()
 
 
 func _set_angle(a: float) -> void:
