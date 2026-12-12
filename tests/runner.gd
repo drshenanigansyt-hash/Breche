@@ -391,14 +391,40 @@ func _realism_test() -> void:
 	# Doors: open, close, kicked down.
 	var doors := get_tree().get_nodes_in_group("doors")
 	_check(doors.size() >= 8, "doors %d" % doors.size())
+	var fitted := 0
+	for d: Door in doors:
+		var leaf := d.get_node("Vantail") as Node3D
+		var handles := d.find_children("Bequille*", "MeshInstance3D", false, false)
+		var size := leaf.scale * Vector3(Door.MODEL_W, Door.MODEL_H, Door.MODEL_T)
+		if not size.is_equal_approx(Vector3(d.width, d.height, Door.THICKNESS)) or handles.size() != 2:
+			continue
+		var sides := 0
+		for h: Node3D in handles:
+			var edge_gap := d.width - h.position.x
+			var face_gap := absf(h.position.z) - Door.THICKNESS * 0.5
+			if h.scale.is_equal_approx(Vector3.ONE) and is_equal_approx(edge_gap, 0.114) and is_equal_approx(face_gap, 0.052):
+				sides |= 1 if h.position.z > 0 else 2
+		if sides == 3:
+			fitted += 1
+	_check(fitted == doors.size(), "door leaves and paired handles %d/%d" % [fitted, doors.size()])
 	var door := doors[0] as Door
 	door.set_open(false, true)
+	await get_tree().physics_frame
 	var shut := door.global_transform.basis.x
+	var face := door.global_transform.basis.z
+	var mid := door.center() + Vector3.UP * (door.height * 0.5 - 1.0)
+	if DisplayServer.get_name() != "headless":
+		for side in [1.0, -1.0]:
+			cam.look_at_from_position(mid + face * side * 1.85, mid, Vector3.UP)
+			await _shot("realism_door_closed_" + ("front" if side > 0 else "back"))
+			var handle := mid + shut * (door.width * 0.5 - 0.114) + Vector3.UP * (1.014 - door.height * 0.5)
+			cam.look_at_from_position(handle + face * side * 0.21 - shut * 0.21 + Vector3.UP * 0.07, handle, Vector3.UP)
+			await _shot("realism_door_handle_" + ("front" if side > 0 else "back"))
 	door.set_open(true)
 	await _wait_until(func(): return door._angle >= Door.OPEN_ANGLE - 0.01, 5.0)
 	var swung := shut.angle_to(door.global_transform.basis.x)
 	_check(door.is_open and swung > 1.4, "door swings %.2f rad" % swung)
-	cam.look_at_from_position(door.center() + door.global_transform.basis.x * 2.4 + Vector3.UP * 0.4, door.center(), Vector3.UP)
+	cam.look_at_from_position(mid + face * door.swing * 2.3 + shut * 0.95 + Vector3.UP * 0.3, mid, Vector3.UP)
 	await _shot("realism_door")
 	var bullet_from := door.center() + door.global_transform.basis.z * 2.0
 	door.set_open(false, true)
@@ -419,6 +445,17 @@ func _realism_test() -> void:
 		box.apply_central_impulse(Vector3.UP * box.mass * 3.5)
 		await _wait_real(0.5)
 		_check(box.global_position.distance_to(before) > 0.2, "a shoved prop moves (%.2f m)" % box.global_position.distance_to(before))
+	# Check the model separately from the cloud.
+	var canister := Gadgets.Thrown.new()
+	m.add_child(canister)
+	canister.set_physics_process(false)
+	canister.setup(shooter, "smoke")
+	canister.show()
+	canister.global_position = Vector3(5, 1.5, -12)
+	_check(canister.find_child("Corps", true, false) != null and canister.find_child("Bande", true, false) != null, "smoke model")
+	cam.look_at_from_position(canister.global_position + Vector3(0.055, 0.042, 0.15), canister.global_position, Vector3.UP)
+	await _shot("realism_smoke_model")
+	canister.queue_free()
 	# Smoke hides what is behind it.
 	var smoke := Gadgets.Smoke.new()
 	m.add_child(smoke)
@@ -451,6 +488,9 @@ func _realism_test() -> void:
 	victim.suppress(0.5, victim.eye_position())
 	_check(victim.suppression >= 0.5, "suppressed %.2f" % victim.suppression)
 	# Ragdoll: killed, the body goes limp and falls.
+	# Test on level ground. A roaming bot can otherwise fall across the kitchen bench.
+	victim.global_position = Vector3(5.0, 0.05, -12.0)
+	victim.reset_physics_interpolation()
 	victim._last_hit_dir = victim.forward()
 	victim.take_damage(999.0, shooter, true, victim.forward())
 	await _wait_real(2.0)
@@ -465,6 +505,7 @@ func _realism_test() -> void:
 		_check(up < 0.45, "the body is down (hips %.2f m up)" % up)
 	m.queue_free()
 	await _frames(3)
+	cam.queue_free()
 
 
 # ---------------------------------------------------------------- the player

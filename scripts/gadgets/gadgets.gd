@@ -469,7 +469,8 @@ class Smoke extends Node3D:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var mat := StandardMaterial3D.new()
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+			# Camera-facing quads have no meaningful surface normal for lighting.
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 			mat.billboard_keep_scale = true
 			mat.albedo_texture = Effects._soft_dot()
@@ -487,6 +488,9 @@ class Smoke extends Node3D:
 			_fog_mat = FogMaterial.new()
 			_fog_mat.density = 0.0
 			_fog_mat.albedo = Color(0.85, 0.86, 0.85)
+			# The house disables ambient injection. Approximate diffuse scattering
+			# in the dense core so the volume doesn't turn the sprites black.
+			_fog_mat.emission = Color(0.42, 0.43, 0.44)
 			_fog.material = _fog_mat
 			add_child(_fog)
 

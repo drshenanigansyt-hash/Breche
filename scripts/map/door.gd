@@ -63,12 +63,14 @@ func _build_model() -> void:
 		var part := c as Node3D
 		if part == null:
 			continue
+		part.owner = null
 		model.remove_child(part)
 		if part.name.begins_with("Vantail") or part.name.begins_with("Panneau"):
 			leaf.add_child(part)
 		else:
 			part.position.x += width - MODEL_W
-			part.position.z *= THICKNESS / MODEL_T
+			# Move the entire assembly with its face, keeping the joints together.
+			part.position.z += signf(part.position.z) * (THICKNESS - MODEL_T) * 0.5
 			add_child(part)
 	model.free()
 
