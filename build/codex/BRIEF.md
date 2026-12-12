@@ -295,3 +295,48 @@ Vérifie qu'on le lit à 15 m (comme `lecture.png`).
    - le GLB livré, et où il se trouve ;
    - une ligne « Retour de Claude » vide.
 6. Ni scripts du jeu, ni Godot, ni commit, ni push.
+
+---
+
+## Lot 5 : opérateurs et armes plus réalistes, fumigène, porte (12/12)
+
+Demande de l'utilisateur : des opérateurs et des armes qui aient l'air plus réels. Le jeu a reçu entre-temps une passe de réalisme (rendu AgX, ciel 4K, reflets, profondeur de champ en visée, poupées de chiffon à la mort) : les modèles sont maintenant ce qui fait le plus « jeu vidéo » à l'écran.
+
+### 1. Visages et têtes (priorité)
+Les points laissés ouverts à la fin du lot 4 :
+- les six visages partent de la même base et gardent un air de mannequin : proportions, nez, bouche, oreilles et rides différents pour chacun, asymétrie légère, pores et grain de peau cuits dans la normale et la rugosité, une peau moins uniforme (rougeurs, cernes, barbe naissante pour les hommes) ;
+- yeux : globe, iris et reflet humide (matériau à part, rugosité basse), paupières qui couvrent le haut de l'iris ;
+- la coiffure courte est la même pour tous tête nue : une coupe par personnage ;
+- la recrue F se lit encore comme un homme : traits, coiffure et silhouette du visage à reprendre ;
+- le cou est un tube gris au bord du col dentelé : un cou en peau avec la pomme d'Adam pour les hommes, raccordé proprement sous le col.
+
+### 2. Tissu et équipement
+- Combinaison : plis plus marqués aux coudes, genoux et hanches, coutures visibles, usure et salissure aux genoux, aux coudes et aux poignets (en gris neutre dans les zones Tint).
+- Équipement : usure des bords, poussière, éraflures sur les plaques et le casque, boucles métalliques qui accrochent la lumière.
+
+### 3. Armes
+Les sept armes et `fp_arms.glb` :
+- usure aux arêtes (métal nu qui apparaît sous la peinture ou le bronzage), traces de manipulation sur les poignées, poussière dans les creux, rugosité variée par pièce (métal usiné, polymère, caoutchouc) ;
+- vis, goupilles, rainures et marquages gravés **inventés** (aucune marque ni modèle réel) ;
+- bras en vue subjective : gants avec coutures et plis aux articulations, manches avec du volume, poignets non tubulaires.
+
+### 4. Deux nouveaux modèles
+- `smoke.glb` : la grenade fumigène (le jeu prend aujourd'hui `frag` allongé et peint en gris-vert). Cylindre avec levier et goupille, bande de couleur, inscriptions inventées. Même repère que `frag`.
+- `door.glb` : une porte intérieure à panneaux, peinte en blanc cassé, avec poignées des deux côtés. Origine sur l'axe des gonds en bas, vantail le long de +X, épaisseur centrée sur Y = 0 (Z vers le haut). Largeur 0,9 m, hauteur 2,0 m : le jeu la met à l'échelle de chaque embrasure (de 1,06 à 1,46 m de large, 2,18 m de haut). Un seul matériau cuit `Door_Wood` et un `Door_Metal` pour les poignées.
+
+### À garder tel quel
+- Tout le contrat des lots 3 et 4 : squelette (22 os, noms, pose de repos, matrices de liaison), 42 clips, noms des maillages et des matériaux, chroma des zones Tint ≤ 0,06.
+- **Les noms des os comptent plus que jamais :** les poupées de chiffon (`CharacterVisual.RAGDOLL`) s'accrochent à `hips`, `spine`, `chest`, `head`, `upper_arm_*`, `forearm_*`, `thigh_*` et `shin_*`.
+- Armes : empties, `ads_z`, axe du canon et points de prise inchangés (voir plus haut).
+
+### Budgets
+- `operator.glb` reste sous 48 Mo. Têtes ≤ 10 000 triangles avec cheveux et yeux.
+- Armes : 20 % de triangles en plus au plus ; atlas jusqu'à 4096 px.
+- `smoke.glb` ≤ 3 000 triangles, `door.glb` ≤ 4 000.
+
+### Livraison
+1. Travaille dans `build/blender/lot5/`, n'écrase les GLB de `assets/breche/` qu'à la fin, vérifications faites.
+2. Planches aux couleurs du jeu : `build/blender/lot5_faces.png` (avant / après, gros plans), `build/blender/lot5_lineup.png`, `build/blender/lot5_guns.png` (chaque arme, avant / après), `build/blender/lot5_new.png` (fumigène, porte).
+3. Vérifications comme au lot 4 (squelette, clips, poids, triangles, chroma, traversées en sprint, accroupi, à genou et en visée).
+4. Section « Lot 5 » du journal, avec une ligne « Retour de Claude » vide.
+5. Ni scripts du jeu, ni Godot, ni commit, ni push.
