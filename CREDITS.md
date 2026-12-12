@@ -2,7 +2,7 @@
 
 Brèche est un jeu original. Tous les assets externes sont sous licence **CC0** (domaine public).
 
-- **Poly Haven** (polyhaven.com) : modèles 3D (mobilier, voitures bâchées, lampadaires, caméras, accessoires), textures PBR (murs, sols, briques, bois, métal) et ciel HDRI.
+- **Poly Haven** (polyhaven.com) : modèles 3D (mobilier, voitures bâchées, lampadaires, caméras, accessoires), textures PBR (murs, sols, briques, bois, métal) et ciel HDRI (`farmland_overcast`, 4K).
 - Modèles propres au projet, faits dans Blender par des scripts et exportés dans `assets/breche/` :
   - opérateurs (corps, squelette, animations) : `tools/blender/build_operator.py` ;
   - équipement porté par l'opérateur, cuit depuis des sources haute définition : `tools/blender/build_lot3.py` et `tools/blender/lot3_equipment.py` ;

@@ -31,7 +31,7 @@ var settings := {
 	"volume": 0.8,
 	"difficulty": 1,
 	"bots_fill": true,
-	"quality": 1,
+	"quality": 2,
 }
 
 var _scenes := {}
@@ -135,6 +135,7 @@ func apply_graphics() -> void:
 		env.ssil_enabled = q == 2
 		env.volumetric_fog_enabled = q >= 2
 		env.sdfgi_enabled = q >= 3
+		env.ssr_enabled = q >= 2
 		if q >= 3:
 			env.sdfgi_use_occlusion = true
 			env.sdfgi_cascades = 4
@@ -142,6 +143,13 @@ func apply_graphics() -> void:
 			env.sdfgi_energy = 0.9
 	for l in get_tree().get_nodes_in_group("room_light"):
 		(l as Light3D).shadow_enabled = q >= 1
+	var soft: int = [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_HIGH, RenderingServer.SHADOW_QUALITY_SOFT_ULTRA][q]
+	RenderingServer.directional_soft_shadow_filter_set_quality(soft)
+	RenderingServer.positional_soft_shadow_filter_set_quality(soft)
+	for n in get_tree().get_nodes_in_group("dust"):
+		(n as GPUParticles3D).visible = q >= 1
+	for n in get_tree().get_nodes_in_group("grime"):
+		(n as Decal).visible = q >= 1
 	for vp in get_tree().get_nodes_in_group("viewmodel_vp"):
 		(vp as SubViewport).msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][q]
 
@@ -157,6 +165,7 @@ func viewmodel_environment(world: Environment) -> Environment:
 	env.ssr_enabled = false
 	env.sdfgi_enabled = false
 	env.volumetric_fog_enabled = false
+	env.ssr_enabled = false
 	env.fog_enabled = false
 	return env
 

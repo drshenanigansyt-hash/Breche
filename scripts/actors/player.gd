@@ -39,6 +39,8 @@ var _recoil_debt := 0.0  # pitch climbed by recoil and not yet pulled down: part
 var _land_dip := 0.0
 var _shake := Vector2.ZERO
 var _whiz_at := 0.0
+var _cam_attr: CameraAttributesPractical  # the world's exposure, plus depth of field while aiming
+var _focus := 20.0
 var _sway := Vector2.ZERO
 var _interact_kind := ""
 var _interact_target: Variant = null
@@ -76,6 +78,10 @@ func _ready() -> void:
 	cam.cull_mask = 0xFFFFF & ~(Assets.R_VIEWMODEL | Assets.R_SELF)
 	head.add_child(cam)
 	cam.current = true
+	var we := get_tree().get_first_node_in_group("world_env") as WorldEnvironment
+	if we and we.camera_attributes is CameraAttributesPractical:
+		_cam_attr = we.camera_attributes.duplicate() as CameraAttributesPractical
+		cam.attributes = _cam_attr
 	_build_viewmodel()
 	visual = CharacterVisual.new()
 	add_child(visual)
@@ -503,6 +509,7 @@ func _process(delta: float) -> void:
 	visual.aim_pitch = pitch
 	visual.visible = true
 	damage_flash = maxf(damage_flash - delta * 1.5, 0.0)
+	_update_focus(delta)
 	_update_viewmodel(delta)
 	if mode == "dead":
 		_update_spectate(delta)
@@ -545,6 +552,25 @@ func _update_viewmodel(delta: float) -> void:
 	if not _rappel.is_empty():
 		rot *= Basis(Vector3.FORWARD, sin(_bob * 0.8) * 0.018 * still)
 	vm_root.global_transform = cam.global_transform * Transform3D(rot, pos)
+
+
+## Aiming down sights, the eye focuses where the sights point: what lies well beyond goes soft.
+## High quality and up; not through a magnifying scope (it draws its own view).
+func _update_focus(delta: float) -> void:
+	if _cam_attr == null:
+		return
+	var on := ads > 0.05 and mode == "body" and not scoped() and int(Assets.settings.quality) >= 2
+	_cam_attr.dof_blur_far_enabled = on
+	if not on:
+		return
+	var from := cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from + aim_direction() * 150.0, Assets.SIGHT_MASK, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var dist := from.distance_to(hit.position) if not hit.is_empty() else 150.0
+	_focus = lerpf(_focus, dist, minf(delta * 6.0, 1.0))
+	_cam_attr.dof_blur_far_distance = _focus + 3.0 + _focus * 0.3
+	_cam_attr.dof_blur_far_transition = 6.0 + _focus * 0.5
+	_cam_attr.dof_blur_amount = 0.06 * ads
 
 
 func _lean_blocked() -> bool:

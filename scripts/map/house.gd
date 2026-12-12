@@ -112,6 +112,8 @@ func build() -> void:
 	_lights()
 	_acoustics()
 	_doors()
+	_grime()
+	_dust()
 	_window_links()
 	_rappel_routes()
 	Assets.apply_graphics()
@@ -239,15 +241,19 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sm := PanoramaSkyMaterial.new()
-	sm.panorama = load(Assets.PH + "hdri/farmland_overcast_1k.hdr")
+	sm.panorama = load(Assets.PH + "hdri/farmland_overcast_4k.hdr")
 	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_512
 	env.sky = sky
 	env.background_energy_multiplier = 0.77
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.36
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.86
+	# AgX: highlights roll off to white the way film does (windows, the sky) instead of clipping to flat
+	# colour, and dark corners keep their detail.
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
+	env.tonemap_agx_contrast = 1.18
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.65
@@ -263,8 +269,13 @@ func _environment() -> void:
 	env.fog_density = 0.0012
 	env.fog_sky_affect = 0.2
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.92
-	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.04
+	env.adjustment_contrast = 1.06
+	# Screen-space reflections (high quality and up): glossy tiles and laminate catch the windows.
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.2
+	env.ssr_fade_out = 2.5
+	env.ssr_depth_tolerance = 0.25
 	# Light shafts: a thin volumetric fog lit by the sun and lamps (not by the sky, so rooms stay clear)
 	# shows the beams through windows and breaches, and a soft haze outside.
 	env.volumetric_fog_enabled = true
@@ -1261,6 +1272,109 @@ func _exterior_props() -> void:
 		n.look_at(cam.look, Vector3.UP)
 		n.rotate_object_local(Vector3.UP, PI)
 		n.name = "CamModel_" + str(cam.name)
+
+
+## Lived-in floors: dirt gathered along the walls and in the corners, a worn darker patch in front of
+## each doorway. Decals projected down onto the floor (Forward+), textures made from noise.
+func _grime() -> void:
+	var edge := _grime_texture(11, 0.55)
+	var worn := _grime_texture(23, 0.35)
+	for room in ROOMS:
+		var rect: Rect2 = ROOMS[room][1]
+		var y: float = FLOOR_Y[ROOMS[room][0]]
+		var outside: bool = room == "Garage"
+		for side in 4:
+			var along := side < 2
+			var length := rect.size.x if along else rect.size.y
+			var count := maxi(1, int(length / 2.2))
+			for k in count:
+				var u := (k + randf_range(0.3, 0.7)) / count
+				var p := Vector3(rect.position.x + rect.size.x * u, y, rect.position.y + (0.12 if side == 0 else rect.size.y - 0.12)) if along \
+					else Vector3(rect.position.x + (0.12 if side == 2 else rect.size.x - 0.12), y, rect.position.y + rect.size.y * u)
+				var size := Vector3(randf_range(1.2, 2.0), 0.4, randf_range(0.35, 0.6)) if along else Vector3(randf_range(0.35, 0.6), 0.4, randf_range(1.2, 2.0))
+				_decal(edge, p, size, randf_range(0.45, 0.75) * (1.4 if outside else 1.0))
+	for slot: Dictionary in barricade_slots:
+		if slot.window:
+			continue
+		var c: Vector3 = slot.center
+		var xf: Transform3D = slot.xf
+		var ground := Vector3(c.x, xf.origin.y, c.z)
+		for dir in [1.0, -1.0]:
+			_decal(worn, ground + xf.basis.z * dir * 0.55, Vector3(float(slot.w) + 0.3, 0.4, 0.9), 0.55)
+
+
+func _decal(tex: Texture2D, pos: Vector3, size: Vector3, strength: float) -> void:
+	var d := Decal.new()
+	d.texture_albedo = tex
+	d.size = size
+	d.albedo_mix = strength
+	d.modulate = Color(0.32, 0.27, 0.21)
+	d.upper_fade = 0.2
+	d.lower_fade = 0.2
+	d.cull_mask = Assets.R_WORLD
+	d.position = pos
+	d.rotation.y = randf_range(-0.08, 0.08)
+	d.add_to_group("grime")
+	add_child(d)
+
+
+static func _grime_texture(seed_value: int, coverage: float) -> ImageTexture:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.035
+	noise.fractal_octaves = 5
+	var img := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var q := Vector2(x - 63.5, y - 63.5) / 63.5
+			var falloff := clampf(1.0 - maxf(absf(q.x), absf(q.y)) ** 3.0, 0.0, 1.0)
+			var n := noise.get_noise_2d(x, y) * 0.5 + 0.5
+			var a := smoothstep(1.0 - coverage, 1.0, n) * falloff
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## Dust hanging in the air of each room: tiny specks that only show where light catches them.
+func _dust() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var speck := QuadMesh.new()
+	speck.size = Vector2(0.006, 0.006)
+	var mat := StandardMaterial3D.new()
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.97, 0.9, 0.55)
+	mat.roughness = 1.0
+	speck.material = mat
+	for room in ROOMS:
+		var rect: Rect2 = ROOMS[room][1]
+		var size := Vector3(rect.size.x, WALL_H, rect.size.y)
+		var p := GPUParticles3D.new()
+		p.amount = int(rect.get_area() * 2.5)
+		p.lifetime = 24.0
+		p.preprocess = 24.0
+		p.draw_pass_1 = speck
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.visibility_aabb = AABB(-size * 0.5, size)
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = size * 0.5
+		pm.gravity = Vector3(0, -0.004, 0)
+		pm.direction = Vector3(1, 0.3, 0)
+		pm.spread = 180.0
+		pm.initial_velocity_min = 0.005
+		pm.initial_velocity_max = 0.03
+		pm.turbulence_enabled = true
+		pm.turbulence_noise_strength = 0.15
+		pm.turbulence_noise_scale = 3.0
+		pm.scale_min = 0.6
+		pm.scale_max = 1.6
+		p.process_material = pm
+		p.position = room_center(room) + Vector3(0, WALL_H * 0.5, 0)
+		p.add_to_group("dust")
+		add_child(p)
 
 
 ## One reverb volume per room (Assets buses "Room" and "Hall"): sounds made inside ring in it.

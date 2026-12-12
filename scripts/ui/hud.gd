@@ -14,6 +14,7 @@ var _hit := 0.0
 var _hit_head := false
 var _kill_t := 0.0
 var _kill_head := false
+var _lens: ShaderMaterial
 
 
 func _ready() -> void:
@@ -24,6 +25,17 @@ func _ready() -> void:
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_hud)
 	add_child(_canvas)
+	# The lens (vignette, grain) sits over the 3D view and the first-person arms, under the HUD.
+	var lens_layer := CanvasLayer.new()
+	lens_layer.layer = 0
+	add_child(lens_layer)
+	var lens := ColorRect.new()
+	lens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lens = ShaderMaterial.new()
+	_lens.shader = preload("res://scripts/ui/lens.gdshader")
+	lens.material = _lens
+	lens_layer.add_child(lens)
 
 
 func hitmarker(head: bool) -> void:
@@ -40,6 +52,8 @@ func kill_confirm(head: bool) -> void:
 func _process(delta: float) -> void:
 	_hit = maxf(_hit - delta * 4.0, 0.0)
 	_kill_t = maxf(_kill_t - delta, 0.0)
+	var p: Player = game.player if game else null
+	_lens.set_shader_parameter("aim", p.ads if p and p.mode == "body" and not p.scoped() else 0.0)
 	_canvas.queue_redraw()
 
 

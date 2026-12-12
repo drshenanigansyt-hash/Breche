@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://crsh3btmkkx5g"
-path="res://.godot/imported/farmland_overcast_1k.hdr-3c70acacc5406ac87d2aeedbd8d0bc66.ctex"
+uid="uid://bks36klrus0q7"
+path="res://.godot/imported/farmland_overcast_4k.hdr-431ca6708e22d5ecdc5217f359c2727c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/polyhaven/hdri/farmland_overcast_1k.hdr"
-dest_files=["res://.godot/imported/farmland_overcast_1k.hdr-3c70acacc5406ac87d2aeedbd8d0bc66.ctex"]
+source_file="res://assets/polyhaven/hdri/farmland_overcast_4k.hdr"
+dest_files=["res://.godot/imported/farmland_overcast_4k.hdr-431ca6708e22d5ecdc5217f359c2727c.ctex"]
 
 [params]
 

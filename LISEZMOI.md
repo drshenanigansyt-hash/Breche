@@ -50,7 +50,8 @@ Jeu de tir tactique en 5 contre 5 : une équipe attaque une maison pour poser un
 - **Mouvement** : élan au départ et au freinage, léger balancement de la tête en marchant, tassement à la réception.
 - **Décor** : portes battantes (F pour ouvrir ou fermer, les bots ouvrent celles qui les gênent, les balles les traversent, coups de crosse et explosions les brisent), cartons, caisse, chaise de bureau et extincteur qui se poussent, se renversent sous les balles et volent aux explosions. Impacts propres à chaque sol (carrelage, bois, béton).
 - **Fumigène** (Recrue en attaque) : un épais nuage pendant 18 s que ni les joueurs ni les bots ne voient au travers.
-- **Qualité graphique** (Options) : Basse, Moyenne, Haute, et Ultra avec éclairage global en temps réel (SDFGI).
+- **Image** : rendu filmique (AgX : les fenêtres et le ciel passent au blanc en douceur au lieu de saturer), ciel HDRI en 4K, reflets des sols brillants, ombres plus douces, saleté au pied des murs et usure devant les portes, poussière qui flotte dans la lumière, vignettage et grain léger. En visant, l'arrière-plan derrière le point visé devient flou.
+- **Qualité graphique** (Options) : Basse, Moyenne, Haute (par défaut), et Ultra avec éclairage global en temps réel (SDFGI).
 
 ## Ce qui manque encore
 
