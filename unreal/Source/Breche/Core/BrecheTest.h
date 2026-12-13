@@ -17,7 +17,8 @@ class ACameraActor;
  *
  * Prints one line per check, "BRECHE_TEST <name> OK|FAIL <detail>", then quits: the player spawns, bots
  * move, see and shoot, the dead go limp (ragdoll), rounds follow each other, a door opens on F and in
- * front of bots, a bullet goes through a door. With -BrecheShots it saves views as PNG on the way.
+ * front of bots, a bullet goes through a door,
+ * a bullet goes through a wall and cracks it, a breach lets people and paths through. With -BrecheShots it saves views as PNG on the way.
  *
  * With -BrecheShowcase instead, it hides the combatants and the HUD and saves the views of the Godot
  * `map` test (tests/runner.gd MAP_SHOTS, same positions and field of view) as ue_<name>.png, for the
@@ -60,6 +61,8 @@ private:
 	TSet<TWeakObjectPtr<AActor>> RagdollChecked;
 	TSet<TWeakObjectPtr<AActor>> Movers;
 	int32 BotCount = 0;
+	int32 AttackBots = 0;
+	int32 AttackMovers = 0;
 	TMap<TWeakObjectPtr<ABrecheDoor>, bool> DoorWasOpen;
 	int32 BotDoorOpens = 0;
 	bool DoorAimed = false;
@@ -71,4 +74,9 @@ private:
 	TWeakObjectPtr<class ABrecheCombatant> RagdollBody;
 	float RagdollShotAt = 0.f;
 	TWeakObjectPtr<ACameraActor> Camera;
+	TWeakObjectPtr<class ABrecheWall> TestWall;
+	FVector NavA = FVector::ZeroVector;
+	FVector NavB = FVector::ZeroVector;
+	float PathBefore = -1.f;
+	int32 Removed = 0;
 };

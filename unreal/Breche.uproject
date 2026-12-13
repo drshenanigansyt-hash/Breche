@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "Brèche : jeu de tir tactique en 5 contre 5 (portage Unreal).",
+	"Description": "Br\u00e8che : jeu de tir tactique en 5 contre 5 (portage Unreal).",
 	"Modules": [
 		{
 			"Name": "Breche",
@@ -38,6 +38,10 @@
 		},
 		{
 			"Name": "EditorScriptingUtilities",
+			"Enabled": true
+		},
+		{
+			"Name": "ProceduralMeshComponent",
 			"Enabled": true
 		}
 	]

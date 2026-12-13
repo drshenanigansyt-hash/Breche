@@ -8,7 +8,7 @@ public class Breche : ModuleRules
 		PublicIncludePaths.Add(ModuleDirectory);
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "AIModule", "NavigationSystem",
-			"Niagara", "PhysicsCore", "DeveloperSettings", "UMG", "Slate", "SlateCore", "AssetRegistry"
+			"Niagara", "PhysicsCore", "DeveloperSettings", "UMG", "Slate", "SlateCore", "AssetRegistry", "ProceduralMeshComponent"
 		});
 	}
 }

@@ -15,7 +15,7 @@ var shell := Node3D.new()
 var keys := {}
 var mm_files := {}
 var named := {}
-var data := {"materials": {}, "models": [], "doors": [], "lights": [], "decals": [], "multimesh": []}
+var data := {"materials": {}, "models": [], "doors": [], "walls": [], "lights": [], "decals": [], "multimesh": []}
 
 
 func _ready() -> void:
@@ -32,8 +32,8 @@ func _ready() -> void:
 	var f := FileAccess.open(OUT + "pavillon.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(data, "\t"))
 	f.close()
-	print("DUMP meshes=%d materials=%d models=%d doors=%d lights=%d decals=%d multimesh=%d" % [
-		shell.get_child_count(), keys.size(), data.models.size(), data.doors.size(), data.lights.size(),
+	print("DUMP walls=%d meshes=%d materials=%d models=%d doors=%d lights=%d decals=%d multimesh=%d" % [
+		data.walls.size(), shell.get_child_count(), keys.size(), data.models.size(), data.doors.size(), data.lights.size(),
 		data.decals.size(), data.multimesh.size()])
 	get_tree().quit()
 
@@ -115,7 +115,33 @@ func _add_mesh(mi: MeshInstance3D) -> void:
 	shell.add_child(copy)
 
 
+## Openings (cells without hp) as rectangles in the panel frame, one per run of a row.
+func _openings(d: Destructible) -> Array:
+	var rects := []
+	for r in d.rows:
+		var start := -1
+		for c in d.cols + 1:
+			var hole := c < d.cols and d.hp[r * d.cols + c] == -1.0
+			if hole and start < 0:
+				start = c
+			elif not hole and start >= 0:
+				rects.append([start * d.cell_w, r * d.cell_h, c * d.cell_w, (r + 1) * d.cell_h])
+				start = -1
+	return rects
+
+
 func _walk(n: Node) -> void:
+	if n is Destructible:
+		# Rebuilt by ABrecheWall from its cells: not part of the shell.
+		var w := n as Destructible
+		data.walls.append({"xf": _xf(w.global_transform), "kind": int(w.kind), "width": w.width, "height": w.height,
+			"thickness": w.thickness, "cols": w.cols, "rows": w.rows, "reinforceable": w.reinforceable,
+			"material": _key(w._mat), "openings": _openings(w), "name": str(w.name)})
+		# The skin is rebuilt by ABrecheWall; the trims hung on the wall (baseboards, casings) stay in the shell.
+		for c in n.get_children():
+			if c != w._skin:
+				_walk(c)
+		return
 	if n is Door:
 		var d := n as Door
 		# Closed: the hinge and the leaf as the doorway sets them, whatever the door's state now.

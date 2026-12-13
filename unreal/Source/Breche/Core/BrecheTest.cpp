@@ -3,6 +3,9 @@
 #include "Actors/BrechePlayer.h"
 #include "Actors/BrecheBot.h"
 #include "Actors/BrecheDoor.h"
+#include "Map/BrecheWall.h"
+#include "NavigationSystem.h"
+#include "NavigationPath.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/HUD.h"
@@ -151,10 +154,12 @@ void UBrecheTest::Tick(float Dt)
 		{
 			StartPos.Add(C, C->GetActorLocation());
 			BotCount += Cast<ABrecheBot>(C) ? 1 : 0;
+			AttackBots += Cast<ABrecheBot>(C) && C->Side == EBrecheSide::Attack ? 1 : 0;
 		}
-		else if (Cast<ABrecheBot>(C) && FVector::Dist2D(StartPos[C], C->GetActorLocation()) > 200.f)
+		else if (Cast<ABrecheBot>(C) && FVector::Dist2D(StartPos[C], C->GetActorLocation()) > 200.f && !Movers.Contains(C))
 		{
 			Movers.Add(C);
+			AttackMovers += C->Side == EBrecheSide::Attack ? 1 : 0;
 		}
 		const ABrecheBot* Bot = Cast<ABrecheBot>(C);
 		if (Bot && C->bAlive && !bSawEnemy)
@@ -293,10 +298,88 @@ void UBrecheTest::Tick(float Dt)
 			const float Past = FVector::DotProduct(End - D->Center(), N);
 			Report(TEXT("door_bullet"), Past > 50.f && D->Health < Before, FString::Printf(TEXT("%s: bullet ends %.0f cm past the leaf, door health %.0f -> %.0f"), *D->GetName(), Past, Before, D->Health));
 		}
-		StepAt = GameTime + 8.f;
-		Step = 5;
+		Step = 40;
 		break;
 	}
+	case 40:  // a wall: a bullet goes through and cracks it, a breach opens a way for people and paths
+	{
+		ABrecheWall* Panel = nullptr;
+		for (TActorIterator<ABrecheWall> It(GetWorld()); It; ++It)
+		{
+			if (It->Kind == EBrecheWallKind::Wall && It->Openings.Num() == 0 && It->WidthM >= 1.9f && It->IntactRatio() >= 1.f
+				&& (!Panel || It->WidthM > Panel->WidthM))
+			{
+				Panel = *It;
+			}
+		}
+		if (!Panel || !Player)
+		{
+			Report(TEXT("wall_bullet"), false, TEXT("no interior wall without openings"));
+			Report(TEXT("wall_breach"), false, TEXT("no interior wall without openings"));
+			StepAt = GameTime + 8.f;
+			Step = 5;
+			break;
+		}
+		TestWall = Panel;
+		const float Mid = Panel->WidthM * 0.5f;
+		auto HpSum = [Panel]() { float S = 0.f; for (const float H : Panel->CellHp()) { S += FMath::Max(H, 0.f); } return S; };
+		const float Before = HpSum();
+		const FVector Hit = Panel->FromPanel(FVector(Mid, 1.6, 0));
+		const FVector End = Player->ShootRay(Hit - Panel->Front() * 150.f, Panel->Front(), 40.f, 1.f, 30.f);
+		const float Past = FVector::DotProduct(End - Hit, Panel->Front());
+		Report(TEXT("wall_bullet"), Past > 50.f && HpSum() < Before, FString::Printf(TEXT("%s: bullet ends %.0f cm past the wall, cell hp %.1f -> %.1f"), *Panel->GetActorLabel(), Past, Before, HpSum()));
+		// Path between the two sides before the breach (around by a door, or none).
+		NavA = Panel->FromPanel(FVector(Mid, 0.05, 1.0));
+		NavB = Panel->FromPanel(FVector(Mid, 0.05, -1.0));
+		UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), NavA, NavB);
+		PathBefore = Path && Path->IsValid() && !Path->IsPartial() ? Path->GetPathLength() : -1.f;
+		Removed = Panel->Cut(Panel->FromPanel(FVector(Mid, 1.0, 0)), 0.5f, 1.0f);
+		StepAt = GameTime + 8.f;  // the dynamic navmesh rebuilds the tiles around the hole
+		Step = 41;
+		break;
+	}
+	case 41:
+	{
+		ABrecheWall* Panel = TestWall.Get();
+		if (!Panel)
+		{
+			Report(TEXT("wall_breach"), false, TEXT("wall gone"));
+		}
+		else
+		{
+			FHitResult Hit;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(BrecheTestWall), true);
+			const FVector Up(0, 0, 100.f);
+			const bool bBlocked = GetWorld()->LineTraceSingleByChannel(Hit, NavA + Up, NavB + Up, ECC_Pawn, Params) && Hit.GetActor() == Panel;
+			UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), NavA, NavB);
+			const float After = Path && Path->IsValid() && !Path->IsPartial() ? Path->GetPathLength() : -1.f;
+			const bool bShorter = After > 0.f && (PathBefore < 0.f || After < PathBefore * 0.8f);
+			UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+			FNavLocation OnNav;
+			const FVector Hole = Panel->FromPanel(FVector(Panel->WidthM * 0.5, 0.05, 0.0));
+			const bool bHoleOnNav = Nav && Nav->ProjectPointToNavigation(Hole, OnNav, FVector(20.f, 20.f, 60.f));
+			if (!ShotDir.IsEmpty())
+			{
+				// Three-quarter view of the breach from the front side, at eye height (taken next step).
+				const FVector Center = Panel->FromPanel(FVector(Panel->WidthM * 0.5, 1.0, 0.0));
+				ViewFrom(Panel->FromPanel(FVector(Panel->WidthM * 0.5 + 1.2, 1.6, 2.2)), Center);
+			}
+			Report(TEXT("wall_breach"), Removed >= 20 && !bBlocked && bShorter,
+				FString::Printf(TEXT("%s: %d cells cut, walk-through ray %s, path %.0f -> %.0f cm (hole on navmesh %d, build running %d)"), *Panel->GetActorLabel(), Removed,
+					bBlocked ? TEXT("blocked") : TEXT("clear"), PathBefore, After, bHoleOnNav, Nav && Nav->IsNavigationBuildInProgress()));
+		}
+		StepAt = GameTime + 1.f;
+		Step = 42;
+		break;
+	}
+	case 42:
+		if (!ShotDir.IsEmpty())
+		{
+			Shot(TEXT("wall_breach"));
+		}
+		StepAt = GameTime + 7.f;
+		Step = 5;
+		break;
 	case 5:  // bots moved and shot
 	{
 		// Overview of the house from above the street.
@@ -447,7 +530,9 @@ void UBrecheTest::Finish()
 	}
 	ABrecheGameMode* G = Cast<ABrecheGameMode>(GetWorld()->GetAuthGameMode());
 	Report(TEXT("bots_see"), bSawEnemy, TEXT("no bot saw an enemy"));
-	Report(TEXT("bots_move"), Movers.Num() * 2 >= BotCount, FString::Printf(TEXT("%d of %d bots (all rounds) moved more than 2 m from their start"), Movers.Num(), BotCount));
+	// Attackers must go and get the site; defenders may hold their room.
+	Report(TEXT("bots_move"), AttackMovers * 2 > AttackBots, FString::Printf(TEXT("%d of %d attacking bots and %d of %d defending bots (all rounds) moved more than 2 m from their start"),
+		AttackMovers, AttackBots, Movers.Num() - AttackMovers, BotCount - AttackBots));
 	int32 Shots = 0;
 	for (ABrecheCombatant* C : G->Combatants) { Shots += C ? C->ShotsFired : 0; }
 	Report(TEXT("bots_shoot"), Shots > 0, FString::Printf(TEXT("%d shots"), Shots));

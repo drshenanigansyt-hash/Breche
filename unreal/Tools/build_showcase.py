@@ -610,6 +610,31 @@ def place_doors():
 	log(f"doors {len(DUMP['doors'])}")
 
 
+def box2d(r):
+	b = unreal.Box2D(unreal.Vector2D(r[0], r[1]), unreal.Vector2D(r[2], r[3]))
+	b.set_editor_property("is_valid", True)
+	return b
+
+
+def place_walls(mis):
+	"""Destructible walls and hatches (ABrecheWall): cells, openings and material as Godot's Destructible."""
+	wall_cls = unreal.load_class(None, "/Script/Breche.BrecheWall")
+	kinds = [unreal.BrecheWallKind.WALL, unreal.BrecheWallKind.EXTERIOR, unreal.BrecheWallKind.FLOOR, unreal.BrecheWallKind.BARRICADE]
+	for i, w in enumerate(DUMP["walls"]):
+		xf = ue_transform(w["xf"])
+		a = actors.spawn_actor_from_class(wall_cls, xf.translation, xf.rotation.rotator())
+		a.set_actor_label(f"Mur_{i}_{w['name']}")
+		a.set_folder_path("Murs")
+		a.set_editor_property("kind", kinds[w["kind"]])
+		a.set_editor_property("width_m", float(w["width"]))
+		a.set_editor_property("height_m", float(w["height"]))
+		a.set_editor_property("thickness_m", float(w["thickness"]))
+		a.set_editor_property("reinforceable", bool(w["reinforceable"]))
+		a.set_editor_property("material", mis[w["material"]])
+		a.set_editor_property("openings", [box2d(r) for r in w["openings"]])
+	log(f"walls {len(DUMP['walls'])}")
+
+
 def place_lights():
 	rooms = 0
 	for i, l in enumerate(DUMP["lights"]):
@@ -795,6 +820,7 @@ def main():
 	place_shell(shell)
 	place_models()
 	place_doors()
+	place_walls(mis)
 	place_lights()
 	place_decals()
 	place_grass()

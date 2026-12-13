@@ -61,7 +61,7 @@ def shell_job():
 		slots = mesh.get_editor_property("static_materials")
 		ia.log(f"shell bounds {ia.bounds_text(mesh)}, {len(slots)} slots")
 		ia.save_folder(dest)
-	return dest, ia.gltf_task(DUMP / "shell.glb", dest, ia.pipeline(materials=False, collision=None, nanite=True)), post
+	return dest, ia.gltf_task(DUMP / "shell.glb", dest, ia.pipeline(materials=False, collision=None, nanite=False)), post
 
 
 def tuft_jobs(dump):

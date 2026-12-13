@@ -9,6 +9,7 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
+#include "Map/BrecheWall.h"
 
 ABrecheGameMode::ABrecheGameMode()
 {
@@ -152,6 +153,11 @@ void ABrecheGameMode::StartRound()
 
 void ABrecheGameMode::ClearRound()
 {
+	// Godot builds the house anew each round: every wall, hatch and barricade comes back whole.
+	for (TActorIterator<ABrecheWall> It(GetWorld()); It; ++It)
+	{
+		It->Restore();
+	}
 	for (ABrecheCombatant* C : Combatants)
 	{
 		if (IsValid(C))
