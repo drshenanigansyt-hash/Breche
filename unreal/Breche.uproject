@@ -1,0 +1,21 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.7",
+	"Category": "",
+	"Description": "Brèche : jeu de tir tactique en 5 contre 5 (portage Unreal).",
+	"Modules": [
+		{
+			"Name": "Breche",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"AdditionalDependencies": ["Engine", "EnhancedInput", "Niagara"]
+		}
+	],
+	"Plugins": [
+		{"Name": "EnhancedInput", "Enabled": true},
+		{"Name": "Niagara", "Enabled": true},
+		{"Name": "Interchange", "Enabled": true},
+		{"Name": "GLTFImporter", "Enabled": true},
+		{"Name": "GeometryScripting", "Enabled": true}
+	]
+}

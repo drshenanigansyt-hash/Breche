@@ -59,6 +59,13 @@ Jeu de tir tactique original en 5 contre 5 (attaque / défense, murs destructibl
 - `scripts/match.gd` (`Match`) : manches (sélection, préparation 45 s, action 180 s, désamorceur 45 s), changement de camp après la 3e manche, premier à 4, renforts (10, +4 avec Rempart), désamorceur porté/lâché/récupéré, repérage, renseignement des caméras, défenseurs repérés dehors.
 - `scripts/ui/hud.gd` (`Hud`) et `scripts/main.gd` (menus, sélection d'opérateur, pause, options, fin de match).
 
+## Portage Unreal (commencé le 13/12/2026)
+
+- Demande de l'utilisateur : refaire le jeu sous Unreal Engine (dernière version), moitié Claude, moitié Codex. La version Godot reste la référence.
+- `unreal/` : projet C++ `Breche`. Claude écrit le code (`unreal/Source/Breche/` : `Core/` match, réglages, assets ; `Data/` catalogue et armes ; `Actors/` combattant, joueur, bot, porte ; `UI/` HUD provisoire) sans pouvoir compiler. Codex installe, compile, corrige, importe, fait la carte, les matériaux, les animations, Niagara, UMG, teste et empaquette ; pour ce portage il peut commiter et pousser `unreal/` et `build/codex/`.
+- Contrat code / contenu : `UBrecheSettings` (*Project Settings > Game > Brèche*, enregistré dans `unreal/Config/DefaultGame.ini`) nomme chaque asset par son identifiant Godot. Canaux de collision `Bullet`, `Hitbox`, `Barricade`, `Prop`, `Gadget`, `Sight` dans `unreal/Config/DefaultEngine.ini`.
+- Brief et phases : `build/codex/BRIEF_UNREAL.md`. Journal : section « Unreal » de `build/codex/JOURNAL.md`.
+
 ## État et suite
 
 - Fait : boucle complète solo contre bots, 6 opérateurs, 7 armes, 8 gadgets + drones + caméras, destruction, renforts, barricades, HUD, menus, sons générés. Tous les modèles du jeu (opérateur et ses animations, armes texturées, bras en vue subjective animés par arme, gadgets, douilles, effets, décor de la maison) sont faits dans Blender par script.
