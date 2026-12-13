@@ -4,6 +4,8 @@
 #include "Actors/BrecheBot.h"
 #include "Actors/BrecheDoor.h"
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/HUD.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -31,6 +33,7 @@ void UBrecheTest::OnWorldBeginPlay(UWorld& InWorld)
 	Started = FPlatformTime::Seconds();
 	FParse::Value(FCommandLine::Get(), TEXT("BrecheShots="), ShotDir);
 	FParse::Value(FCommandLine::Get(), TEXT("BrecheSeconds="), Limit);
+	bShowcase = FParse::Param(FCommandLine::Get(), TEXT("BrecheShowcase"));
 	UE_LOG(LogBrecheTest, Display, TEXT("BRECHE_TEST start, shots: %s"), ShotDir.IsEmpty() ? TEXT("no") : *ShotDir);
 }
 
@@ -110,6 +113,11 @@ void UBrecheTest::Tick(float Dt)
 	}
 	GameTime += Dt;
 	const float Real = float(FPlatformTime::Seconds() - Started);
+	if (bShowcase)
+	{
+		TickShowcase(Real);
+		return;
+	}
 	ABrechePlayer* Player = G->Player;
 
 	if (RagdollBody.IsValid() && RagdollShotAt > 0.f && GameTime >= RagdollShotAt)
@@ -339,6 +347,11 @@ void UBrecheTest::Tick(float Dt)
 		StepAt = GameTime + 0.5f;
 		break;
 	}
+	case 99:  // the showcase views are taken: quit without the match checks
+		UE_LOG(LogBrecheTest, Display, TEXT("BRECHE_TEST done showcase"));
+		bActive = false;
+		FPlatformMisc::RequestExit(false, TEXT("BrecheTest"));
+		break;
 	default:
 		break;
 	}
@@ -346,6 +359,84 @@ void UBrecheTest::Tick(float Dt)
 	{
 		Finish();
 	}
+}
+
+namespace
+{
+	// tests/runner.gd MAP_SHOTS: name, eye, target (Godot metres).
+	struct FMapShot { const TCHAR* Name; FVector Eye; FVector Target; };
+	const FMapShot MapShots[] = {
+		{TEXT("exterieur_rue"), {26.0, 9.0, 34.0}, {9.0, 2.5, 8.0}},
+		{TEXT("exterieur_jardin"), {-6.0, 7.0, -14.0}, {10.0, 2.0, 6.0}},
+		{TEXT("salon"), {7.2, 1.7, 13.2}, {2.0, 1.0, 8.0}},
+		{TEXT("cuisine"), {7.0, 1.7, 6.0}, {1.0, 1.0, 1.0}},
+		{TEXT("cuisine_evier"), {2.6, 1.7, 5.6}, {6.4, 1.0, 0.4}},
+		{TEXT("bureau"), {6.5, 4.8, 3.0}, {0.5, 4.0, 5.2}},
+		{TEXT("hall_escalier"), {8.8, 1.7, 13.0}, {13.0, 2.0, 9.5}},
+		{TEXT("chambre"), {7.0, 4.9, 13.0}, {2.0, 3.6, 8.0}},
+		{TEXT("garage"), {15.0, 1.8, 13.0}, {18.0, 0.8, 7.0}},
+		{TEXT("salle_de_bain"), {14.5, 4.9, 5.6}, {19.0, 3.4, 1.0}},
+		{TEXT("chambre_rideaux"), {5.5, 4.8, 9.0}, {3.2, 4.2, 14.0}},
+	};
+
+	FVector FromGodot(const FVector& P)
+	{
+		return FVector(P.X, P.Z, P.Y) * 100.0;
+	}
+}
+
+void UBrecheTest::TickShowcase(float Real)
+{
+	UWorld* W = GetWorld();
+	ABrecheGameMode* G = Cast<ABrecheGameMode>(W->GetAuthGameMode());
+	for (ABrecheCombatant* C : G->Combatants)
+	{
+		if (C && !C->IsHidden())
+		{
+			C->SetActorHiddenInGame(true);
+			C->SetActorTickEnabled(false);
+		}
+	}
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(W, 0))
+	{
+		if (PC->MyHUD)
+		{
+			PC->MyHUD->bShowHUD = false;
+		}
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (Now < ShowcaseAt)
+	{
+		return;
+	}
+	if (ShowcaseShot >= 0 && !bShowcaseTaken)
+	{
+		// The screenshot is read at the end of this frame: the camera stays put until the next tick.
+		Shot(FString(TEXT("ue_")) + MapShots[ShowcaseShot].Name);
+		bShowcaseTaken = true;
+		ShowcaseAt = Now + 0.5;
+		return;
+	}
+	bShowcaseTaken = false;
+	ShowcaseShot += 1;
+	if (ShowcaseShot >= int32(UE_ARRAY_COUNT(MapShots)))
+	{
+		Report(TEXT("showcase"), true, FString::Printf(TEXT("%d views"), ShowcaseShot));
+		bShowcase = false;
+		Step = 99;
+		StepAt = GameTime + 2.f;  // let the last screenshot be written
+		return;
+	}
+	const FMapShot& S = MapShots[ShowcaseShot];
+	ViewFrom(FromGodot(S.Eye), FromGodot(S.Target));
+	if (Camera.IsValid())
+	{
+		// Godot's 80 degree vertical field of view, as a horizontal one at 16:9.
+		Camera->GetCameraComponent()->SetFieldOfView(112.3f);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+	}
+	// Lumen and the eye adaptation settle on a new view in a few seconds.
+	ShowcaseAt = Now + (ShowcaseShot == 0 ? 12.0 : 5.0);
 }
 
 void UBrecheTest::Finish()

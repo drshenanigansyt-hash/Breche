@@ -18,6 +18,10 @@ class ACameraActor;
  * Prints one line per check, "BRECHE_TEST <name> OK|FAIL <detail>", then quits: the player spawns, bots
  * move, see and shoot, the dead go limp (ragdoll), rounds follow each other, a door opens on F and in
  * front of bots, a bullet goes through a door. With -BrecheShots it saves views as PNG on the way.
+ *
+ * With -BrecheShowcase instead, it hides the combatants and the HUD and saves the views of the Godot
+ * `map` test (tests/runner.gd MAP_SHOTS, same positions and field of view) as ue_<name>.png, for the
+ * side-by-side comparison.
  */
 UCLASS()
 class BRECHE_API UBrecheTest : public UTickableWorldSubsystem
@@ -38,8 +42,13 @@ private:
 	void ViewPlayer();
 	ABrecheDoor* NearestDoor(const FVector& P, bool bClosed, ABrecheDoor* Except = nullptr) const;
 	void Finish();
+	void TickShowcase(float Real);
 
 	bool bActive = false;
+	bool bShowcase = false;
+	int32 ShowcaseShot = -1;
+	bool bShowcaseTaken = false;
+	double ShowcaseAt = 0.0;
 	FString ShotDir;
 	double Started = 0.0;
 	float Limit = 300.f;

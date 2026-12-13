@@ -372,4 +372,7 @@ def main():
 	log("import done")
 
 
-main()
+# Other scripts import this file for its helpers (builtins.BRECHE_LIB set before the import).
+import builtins
+if not getattr(builtins, "BRECHE_LIB", False):
+	main()

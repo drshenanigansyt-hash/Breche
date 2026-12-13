@@ -2,6 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+class UHierarchicalInstancedStaticMeshComponent;
+class UStaticMesh;
+
 #include "BrecheEditorTools.generated.h"
 
 class USkeletalMesh;
@@ -22,4 +25,10 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Brèche|Editor")
 	static UPhysicsAsset* BuildRagdoll(USkeletalMesh* Mesh, const FString& AssetPath);
+
+	/** Adds a hierarchical instanced mesh to `Owner` (saved with the level) holding `Instances` (world
+	 * space): grass tufts and other repeated detail of the map scripts. No collision. */
+	UFUNCTION(BlueprintCallable, Category = "Brèche|Editor")
+	static UHierarchicalInstancedStaticMeshComponent* AddInstances(AActor* Owner, UStaticMesh* Mesh,
+		const TArray<FTransform>& Instances, float CullDistance, bool bCastShadow);
 };

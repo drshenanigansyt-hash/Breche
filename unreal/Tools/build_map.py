@@ -319,4 +319,7 @@ def main():
 	log(f"map saved {MAP}, {len(actors.get_all_level_actors())} actors")
 
 
-main()
+# build_showcase.py imports this file for its starts, objectives and navigation.
+import builtins
+if not getattr(builtins, "BRECHE_LIB", False):
+	main()

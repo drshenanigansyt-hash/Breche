@@ -6,6 +6,7 @@
 #include "PhysicsEngine/PhysicsConstraintTemplate.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "UObject/Package.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 
 namespace
 {
@@ -172,4 +173,32 @@ UPhysicsAsset* UBrecheEditorTools::BuildRagdoll(USkeletalMesh* Mesh, const FStri
 		FAssetRegistryModule::AssetCreated(PA);
 	}
 	return PA;
+}
+
+
+UHierarchicalInstancedStaticMeshComponent* UBrecheEditorTools::AddInstances(AActor* Owner, UStaticMesh* Mesh,
+	const TArray<FTransform>& Instances, float CullDistance, bool bCastShadow)
+{
+	if (!Owner || !Mesh)
+	{
+		return nullptr;
+	}
+	UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(Owner, NAME_None, RF_Transactional);
+	C->SetStaticMesh(Mesh);
+	C->SetMobility(EComponentMobility::Static);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCastShadow(bCastShadow);
+	C->SetCullDistances(0, int32(CullDistance));
+	if (USceneComponent* Root = Owner->GetRootComponent())
+	{
+		C->SetupAttachment(Root);
+	}
+	else
+	{
+		Owner->SetRootComponent(C);
+	}
+	Owner->AddInstanceComponent(C);
+	C->RegisterComponent();
+	C->AddInstances(Instances, false, true);
+	return C;
 }

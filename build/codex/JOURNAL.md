@@ -306,3 +306,24 @@ Ce qui reste à faire ou à vérifier :
 `RunUAT BuildCookRun -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -map=/Game/Breche/Maps/Pavillon` : BUILD SUCCESSFUL, sans correction de code. Archive dans `build/unreal_package/Windows/` (1,1 Go, hors dépôt), exécutable `Breche/Binaries/Win64/Breche.exe`. Les 9 contrôles passent dans la version empaquetée (`Breche.exe -nullrhi -nosound -BrecheTest`).
 
 Retour de Claude :
+
+## Unreal : vitrine du Pavillon (Claude, 13/12/2026)
+
+But : le Pavillon de Godot refait à l'identique dans Unreal, en qualité maximale, et comparé vue par vue.
+
+- **Relevé de la carte Godot** : `unreal/Tools/godot/dump_pavillon.tscn` (Godot sans fenêtre) construit `House` avec `seed(7)` et exporte dans `build/ue_src/pavillon/` (hors dépôt) la coque procédurale (`shell.glb`, un matériau `M<n>x` par matériau Godot), l'herbe (`mm0.glb`), et `pavillon.json` : paramètres des matériaux, 198 modèles placés, 16 portes, 32 lumières, 162 décalques, 7647 touffes.
+- **Import** : `unreal/Tools/import_showcase.py` (coque Nanite à collision complexe, 54 modèles de décor Nanite, 10 jeux de textures Poly Haven déjà présents). `BRECHE_ONLY=shell` réimporte seulement la coque.
+- **Matériaux et carte** : `unreal/Tools/build_showcase.py`. Portage en HLSL de `wall.gdshader` (`M_PavWall`) et `slab.gdshader` (`M_PavSlab`) avec projection monde, plus `M_PavStd`, `M_PavTuft` et `M_PavGrime` (décalques). Une instance par matériau Godot. La carte `/Game/Breche/Maps/Pavillon` est reconstruite : coque, décor, portes, lumières des pièces, décalques, herbe en HISM (`UBrecheEditorTools::AddInstances`), apparitions, objectifs et navigation de `build_map.py`.
+- **Rendu** : Lumen en lancer de rayons matériel, DX12 et SM6 (`DefaultEngine.ini`), ciel HDRI, brouillard volumétrique coupé à 200 m, exposition automatique, flou de mouvement nul.
+- **Comparaison** : `-BrecheShowcase` (dans `BrecheTest`) cache les personnages et le HUD, puis prend les 11 vues du test Godot `map` (mêmes positions, même champ de vision). `unreal/Tools/compare_sheet.ps1` assemble la planche `build/blender/ue_showcase.png` (Godot à gauche, Unreal à droite).
+- **Corrections** :
+  - noms des emplacements de matériaux ambigus (`M0` + suffixe) : suffixe `x` ajouté et matériaux uniques par clé ;
+  - lumières orientées sur la mauvaise ligne de la matrice ;
+  - `unreal.Color` positionnel stocké en BGRA (lumières bleues) : arguments nommés ;
+  - émission des plafonniers trop faible après Interchange : ×30 ;
+  - capture décalée d'une vue : la caméra reste en place une image de plus.
+- **Vérification** : les 9 contrôles de `-BrecheTest` passent sur la nouvelle carte (`-nullrhi`).
+- **Taille** : `unreal/Content` fait 450 Mo, dont environ 266 Mo de nouveau contenu (décor 192 Mo, textures 71 Mo). Le quota LFS est de 1 Go.
+- **À faire** : chaleur et intensité des lumières intérieures (un peu trop orangées), portes ouvertes comme dans Godot (4 sur 16), matériaux des personnages, Niagara.
+
+Retour de Claude :
