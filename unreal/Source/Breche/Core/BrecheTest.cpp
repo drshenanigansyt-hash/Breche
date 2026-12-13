@@ -327,7 +327,7 @@ void UBrecheTest::Tick(float Dt)
 		const FVector Hit = Panel->FromPanel(FVector(Mid, 1.6, 0));
 		const FVector End = Player->ShootRay(Hit - Panel->Front() * 150.f, Panel->Front(), 40.f, 1.f, 30.f);
 		const float Past = FVector::DotProduct(End - Hit, Panel->Front());
-		Report(TEXT("wall_bullet"), Past > 50.f && HpSum() < Before, FString::Printf(TEXT("%s: bullet ends %.0f cm past the wall, cell hp %.1f -> %.1f"), *Panel->GetActorLabel(), Past, Before, HpSum()));
+		Report(TEXT("wall_bullet"), Past > 50.f && HpSum() < Before, FString::Printf(TEXT("%s: bullet ends %.0f cm past the wall, cell hp %.1f -> %.1f"), *Panel->GetName(), Past, Before, HpSum()));
 		// Path between the two sides before the breach (around by a door, or none).
 		NavA = Panel->FromPanel(FVector(Mid, 0.05, 1.0));
 		NavB = Panel->FromPanel(FVector(Mid, 0.05, -1.0));
@@ -365,7 +365,7 @@ void UBrecheTest::Tick(float Dt)
 				ViewFrom(Panel->FromPanel(FVector(Panel->WidthM * 0.5 + 1.2, 1.6, 2.2)), Center);
 			}
 			Report(TEXT("wall_breach"), Removed >= 20 && !bBlocked && bShorter,
-				FString::Printf(TEXT("%s: %d cells cut, walk-through ray %s, path %.0f -> %.0f cm (hole on navmesh %d, build running %d)"), *Panel->GetActorLabel(), Removed,
+				FString::Printf(TEXT("%s: %d cells cut, walk-through ray %s, path %.0f -> %.0f cm (hole on navmesh %d, build running %d)"), *Panel->GetName(), Removed,
 					bBlocked ? TEXT("blocked") : TEXT("clear"), PathBefore, After, bHoleOnNav, Nav && Nav->IsNavigationBuildInProgress()));
 		}
 		StepAt = GameTime + 1.f;
