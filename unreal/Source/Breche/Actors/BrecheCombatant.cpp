@@ -9,6 +9,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 namespace
 {
@@ -47,6 +48,7 @@ ABrecheCombatant::ABrecheCombatant()
 
 	GunMesh = CreateDefaultSubobject<UStaticMeshComponent>("GunMesh");
 	GunMesh->SetupAttachment(Body, "weapon");
+	GunMesh->SetRelativeRotation(BrecheGunToBone);
 	GunMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -78,6 +80,38 @@ void ABrecheCombatant::Setup(ABrecheGameMode* InGame, EBrecheSide InSide, FName 
 	Gadgets.Add(Op->Unique, Op->UniqueCount);
 	Gadgets.FindOrAdd(Op->Extra) += Op->ExtraCount;
 	OnWeaponChanged();
+	ApplyTint(GetMesh());
+}
+
+FLinearColor ABrecheCombatant::SuitColor(EBrecheSide InSide)
+{
+	// The Godot colours are sRGB.
+	const FLinearColor C = InSide == EBrecheSide::Attack ? FLinearColor(0.45f, 0.42f, 0.32f) : FLinearColor(0.2f, 0.25f, 0.34f);
+	return FLinearColor::FromSRGBColor(C.ToFColor(false));
+}
+
+void ABrecheCombatant::ApplyTint(UMeshComponent* Target) const
+{
+	if (!Target)
+	{
+		return;
+	}
+	const FLinearColor Suit = SuitColor(Side);
+	const FLinearColor Main = Suit * 0.55f;  // suit.darkened(0.45)
+	const FLinearColor Accent = Op ? FLinearColor::FromSRGBColor(Op->Color.ToFColor(false)) : Suit;
+	const TArray<FName> Slots = Target->GetMaterialSlotNames();
+	for (int32 I = 0; I < Slots.Num(); ++I)
+	{
+		const FString S = Slots[I].ToString();
+		const FLinearColor* C = S.StartsWith(TEXT("Tint_Main")) ? &Main : S.StartsWith(TEXT("Tint_Accent")) ? &Accent : S.StartsWith(TEXT("Tint_Suit")) ? &Suit : nullptr;
+		if (C)
+		{
+			if (UMaterialInstanceDynamic* M = Target->CreateDynamicMaterialInstance(I))
+			{
+				M->SetVectorParameterValue("Color", *C);
+			}
+		}
+	}
 }
 
 float ABrecheCombatant::Clock() const
@@ -225,6 +259,7 @@ TArray<FVector> ABrecheCombatant::Fire(const FVector& Origin, const FVector& Dir
 {
 	FBrecheWeapon& W = Weapon();
 	W.Ammo -= 1;
+	ShotsFired += 1;
 	W.Cooldown = 60.f / W.Data->Rpm;
 	W.Bloom = FMath::Min(W.Bloom + 0.35f, 2.5f);
 	TArray<FVector> Ends;

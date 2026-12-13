@@ -6,6 +6,10 @@
 // Unreal works in centimetres; the Godot version (and the catalog) in metres.
 constexpr float BRECHE_M = 100.f;
 
+// The guns are imported with the barrel on +X and the top on +Z; the "weapon" bones of operator.glb and
+// fp_arms.glb hold them with the barrel on the bone's +Z and the top on its +Y (Godot BONE_TO_GUN).
+inline const FRotator BrecheGunToBone(90.f, 0.f, 90.f);
+
 // Channels declared in Config/DefaultEngine.ini.
 #define ECC_Bullet    ECC_GameTraceChannel1
 #define ECC_Hitbox    ECC_GameTraceChannel2

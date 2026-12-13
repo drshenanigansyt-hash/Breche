@@ -36,6 +36,7 @@ ABrechePlayer::ABrechePlayer()
 	Arms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ArmsGun = CreateDefaultSubobject<UStaticMeshComponent>("ArmsGun");
 	ArmsGun->SetupAttachment(Arms, "weapon");
+	ArmsGun->SetRelativeRotation(BrecheGunToBone);
 	ArmsGun->SetOnlyOwnerSee(true);
 	ArmsGun->CastShadow = false;
 	ArmsGun->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -76,6 +77,12 @@ void ABrechePlayer::OnWeaponChanged()
 	{
 		ArmsGun->SetStaticMesh(BrecheAssets::WeaponMesh(Weapon().Id));
 	}
+}
+
+void ABrechePlayer::Setup(ABrecheGameMode* InGame, EBrecheSide InSide, FName InOp, FName Primary, const FString& InName)
+{
+	Super::Setup(InGame, InSide, InOp, Primary, InName);
+	ApplyTint(Arms);
 }
 
 FVector ABrechePlayer::AimDirection() const

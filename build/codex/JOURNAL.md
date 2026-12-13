@@ -217,3 +217,92 @@ La combinaison porte des plis et des salissures localisés aux articulations. Le
 Retour de Claude : Intégration reprise par Codex le 12/12 à partir de `26db06d`. Import Godot 4.7.2 réussi, 35 textures extraites nouvelles ou actualisées avec leurs métadonnées et les deux nouveaux fichiers GLB.import. Les huit modes sans fenêtre (`realism`, `models`, `fps`, `play`, `play_def`, `nav`, `destruction`, `map`) et les deux modes avec captures (`realism`, `models`) passent sans erreur de script. Les 18 contrôles REALISM sont OK. Les 8 trajets NAV arrivent à 0,00 m. PRECISION donne 0 écart sur 5 054 rayons. Les 6 lignes CAST associent les bons corps, tenues et têtes. Les 31 lignes TINT conservent les cartes de couleur.
 
 La porte ne produit plus les 240 avertissements de propriété des nœuds. Les pièces de chaque poignée se déplacent ensemble avec leur face. Contrôle des dimensions et des deux poignées sur 16/16 portes, puis inspection des deux faces fermées et de l’ouverture dans la cuisine. Le modèle du fumigène et le nuage ont chacun leur capture. Le nuage gris reste assez uniforme. Les visages sous les coiffes restent sombres et les joues montrent des stries. Une relance graphique a mesuré les hanches à 0,55 m, le corps retenu par le banc de la cuisine. Le contrôle a été déplacé sur terrain plat sans changer le seuil de 0,45 m. Résultats finaux de 0,13 m sans fenêtre et 0,12 m avec rendu. À la fermeture de `realism --shots`, Godot signale encore sept ressources de texture non libérées.
+
+## Unreal phase 1 — 13/12/2026
+
+Travail de Codex repris par Claude (session locale, Windows). Toutes les étapes sont rejouables par les scripts de `unreal/Tools/`.
+
+### Installation
+
+- **Unreal Engine 5.9.0** (`C:\Program Files\Epic Games\UE_5.9`). Le dossier `UE_5.3` présent avant était incomplet (`Engine/Source` sans `Runtime`, « Couldn't find target rules file for target 'UnrealEditor' ») et n’est plus utilisé. `EngineAssociation` passe de 5.7 à 5.9.
+- Visual Studio Build Tools 2022 17.14 (MSVC 14.44, SDK Windows 10.0.26100), Git LFS 3.8.1.
+- Le plugin `GLTFImporter` n’existe plus en 5.9 : retiré du `.uproject` (l’import glTF passe par Interchange). Ajout de `PythonScriptPlugin` et `EditorScriptingUtilities` pour les scripts.
+
+### Erreurs de compilation et corrections
+
+1. « Could not find NetFxSDK install dir ». UBT 5.9 demande le SDK .NET Framework 4.6 ou plus. Installation de `Microsoft.Net.Component.4.8.SDK` et du pack de ciblage dans les Build Tools, avec l’accord de l’utilisateur. Ensuite `BrecheEditor Win64 Development` compile **sans erreur ni avertissement**. Le code C++ de la phase 1 n’a demandé aucune correction.
+2. Après les ajouts de cette phase : `BrecheCombatant.cpp(93): error C4458: declaration of 'Mesh' hides class member`. Le paramètre de `ApplyTint` devient `Target`.
+3. `AssetRegistry` ajouté aux dépendances de `Breche.Build.cs` (création de la physique de la poupée).
+
+### Ajouts au code C++ (à reprendre par Claude côté code)
+
+- `Anim/BrecheAnimPose`, `Anim/BrecheOperatorAnim`, `Anim/BrecheArmsAnim` : un graphe d’Animation Blueprint ne peut pas être écrit depuis Python. Les deux AnimInstance évaluent donc leurs clips en C++ (`FAnimInstanceProxy::Evaluate`). Côté personnage : repos et accroupi, marche, course et accroupi en 4 directions selon la vitesse locale, sprint, haut du corps (masque à partir de `spine`) sur `Aim` / `PAim_{L,C,R}_{U,M,D}` selon la visée verticale et l’inclinaison, rechargement. Côté bras : `<arme>_Idle`, mélange avec `_Ads` et `_Sprint`, `_Reload` selon l’avancement, `_Draw` au changement d’arme et `_Fire` à chaque tir. `ABP_Operator` et `ABP_Arms` en sont des enfants, avec seulement la table `Clips` remplie par le script.
+- `Core/BrecheEditorTools` : `BuildRagdoll()` crée `PHYS_Operator` à partir de `CharacterVisual.RAGDOLL` de Godot. Chaque os reçoit une capsule de même rayon, longueur et masse, ainsi que des limites de rotation.
+- `Core/BrecheTest` : sous-système actif seulement avec `-BrecheTest`, l’équivalent de `tests/runner.tscn`. Il produit les lignes `BRECHE_TEST <nom> OK|FAIL` et accepte `-BrecheShots=<dossier>` (captures) et `-BrecheSeconds=<limite réelle>`.
+- Couleurs d’équipe : `ABrecheCombatant::SuitColor()` et `ApplyTint()` règlent le paramètre `Color` des emplacements `Tint_Main` (tenue × 0,55), `Tint_Accent` (couleur de l’opérateur) et `Tint_Suit`. Le joueur les applique aussi à ses bras.
+- `ShotsFired` (compteur de tirs, utilisé par le test). `InteractTargetActor()` sur le joueur.
+- `BrecheGunToBone` (`Core/BrecheTypes.h`) : rotation de l’arme sur l’os `weapon`, FRotator(90, 0, 90), tirée de `BONE_TO_GUN`. La vérification visuelle se fait sur la capture `bot`.
+
+### Import (`unreal/Tools/`)
+
+- `prepare_sources.py` (Python système) réduit `operator.glb` au corps `Body_M`, à `Head_recrue_m` et `Gear_recrue`, avec leurs seuls matériaux et textures, dans `build/ue_src/operator_recrue.glb`. Il copie les autres modèles en dédoublonnant les textures glTF.
+- `import_assets.py` (éditeur) : un seul lot `import_asset_tasks` avec une pile Interchange imposée (`InterchangePipelineStackOverride`). Les textures en double sont fusionnées, celles des armes et objets limitées à 2048 (pas l’opérateur), les clips classés dans `Anims/`. Il ajoute les sockets `Muzzle` / `Sight` / `Eject` aux armes depuis les nœuds `<Type>_<id>` des glb. `BRECHE_ONLY=operator,arms,weapons,models,sounds,sky` limite l’import.
+- Repère : Interchange donne UE = (gX, gZ, gY) × 100. Les modèles Blender regardent vers -Y UE. L’opérateur, les bras et les armes sont importés avec un lacet de 90°, l’avant et le canon sur +X. La porte et les objets gardent leur repère d’origine (gonds à l’origine, vantail sur +X : X 0 à 90, Z 0 à 200).
+- Pièges rencontrés : script Python à passer en chemin absolu. `combine_static_meshes` obsolète, remplacé par `combine_static_meshes_behavior`. Tetes_albedo 3072 × 2048 non puissance de deux, d’où `allow_non_power_of_two`. Dans un commandlet, un 2ᵉ `InterchangeManager.import_asset` ne se termine jamais : tout passe donc par un seul lot. Pipelines ramassés par le GC (« NULL pipeline ») : ils sont gardés en référence. `StaticMesh.sockets` protégé : `find_socket` / `remove_socket`. `unreal.Rotator(a, b, c)` est dans l’ordre roll, pitch, yaw.
+- `setup_content.py` : `PHYS_Operator`, `ABP_Operator` (42 clips) et `ABP_Arms` (53 clips). Matériau `M_Tint` (Color × albédo désaturé × Gain, normale, ORM) et instances `MI_Tint_*` posées sur les emplacements Tint. `ATT_Default` (atténuation avec occlusion et filtre passe-bas). `PM_Wood/Tile/Concrete/Grass`. Décalques `M_BulletHole` et `MI_BulletHole_<plaster|wood|tile|masonry|metal>`. `M_Sky` (HDRI sur un dôme), `M_Grey` et ses instances pour la maquette. 16 effets Niagara `NS_<id>` copiés des modèles du moteur, sans réglage. Écrit la section `[/Script/Breche.BrecheSettings]` de `Config/DefaultGame.ini`. Sans rendu (`-nullrhi`), les matériaux ne se compilent qu’au premier chargement avec rendu. Les assets d’une passe précédente sont réutilisés, pas recréés.
+
+Chemins :
+
+| Asset | Chemin |
+|---|---|
+| Opérateur | `/Game/Breche/Characters/Operator/SK_Operator`, `SKEL_Operator`, `PHYS_Operator`, `ABP_Operator`, `Anims/<clip>` |
+| Bras | `/Game/Breche/Characters/Arms/SK_Arms`, `SKEL_Arms`, `ABP_Arms`, `Anims/<arme>_<clip>` |
+| Armes | `/Game/Breche/Weapons/<id>/SM_W_<id>` (cal12, fa9, k21, m44, p9, pm45, v762 ; m44 sans `Eject`) |
+| Objets | `/Game/Breche/Models/<id>/SM_<id>` (porte, gadgets, drone, bombe, désamorceur, douilles) |
+| Sons | `/Game/Breche/Sounds/<nom>` (49), `ATT_Default` |
+| Effets | `/Game/Breche/FX/NS_muzzle_<arme>`, `NS_impact_<surface>`, `NS_blood`, `NS_burst_wood`, `NS_dust` |
+| Matériaux | `/Game/Breche/Materials/` (`M_Tint`, `M_BulletHole`, `MI_BulletHole_*`, `PM_*`, `M_Sky`, `M_Grey`, `MI_Grey_*`) |
+| Ciel | `/Game/Breche/Environment/HDR_FarmlandOvercast` |
+| Carte | `/Game/Breche/Maps/Pavillon` |
+
+### Carte `Pavillon` (`build_map.py`)
+
+Maquette grise de `house.gd` : sols par pièce, avec leur matériau physique (`surface_at`). Murs avec leurs ouvertures, escalier de 16 marches, toits (un toit au-dessus signifie l’intérieur). 16 `ABrecheDoor` dans les embrasures au sol de 1,6 m au plus : portes d’entrée fermées, 60 % des portes intérieures ouvertes (tirage fixe). 5 `PlayerStart` `Attack` (Rue et Jardin) et 5 `Defense` (Cuisine, Salon, Hall, Bureau, Chambre parentale). Les deux sites marqués `Objective` portent la bombe. `NavMeshBoundsVolume`, avec un navmesh `RuntimeGeneration=Dynamic` dans `DefaultEngine.ini`. Soleil, SkyLight sur le cubemap HDRI, dôme du ciel, brume et post-process. Le script reconstruit la carte en place.
+
+Piège : le dôme du ciel (sphère de 1,5 km) gardait sa collision. Le placement « AdjustIfPossible » repoussait alors chaque personnage jusqu’à sa surface, à 1,5 km de la maison. Le dôme passe en profil `NoCollision`.
+
+### Tests
+
+`UnrealEditor-Cmd.exe unreal/Breche.uproject /Game/Breche/Maps/Pavillon -game -nullrhi -nosound -unattended -BrecheTest` (jamais de fenêtre au premier plan ni de son) :
+
+| Contrôle | Résultat |
+|---|---|
+| `spawn` : le joueur apparaît vivant dans son camp | OK |
+| `bots_move` : au moins la moitié des bots s’éloignent de plus de 2 m de leur apparition | OK (17 sur 27, toutes manches) |
+| `bots_see` : un bot voit un ennemi (`CanSee`) | OK (à 20–33 m) |
+| `bots_shoot` : les bots tirent | OK |
+| `ragdoll` : chaque mort devient une poupée de chiffon | OK (13 sur 13) |
+| `rounds` : les manches s’enchaînent | OK (manche 3 atteinte) |
+| `door_f` : une porte fermée, visée par le joueur, s’ouvre avec F | OK |
+| `door_bot` : une porte s’ouvre devant un bot | OK |
+| `door_bullet` : une balle traverse une porte fermée et l’abîme | OK (santé 100 → 90) |
+
+Les 9 contrôles passent sans rendu (`-nullrhi`) et avec rendu hors écran (`-RenderOffscreen -BrecheShots=…`). Captures dans `build/screens/unreal/` (non suivies), planche `build/blender/ue_phase1.png` (`unreal/Tools/contact_sheet.ps1`). Une passe avec rendu s’est arrêtée sur `DXGI_ERROR_DEVICE_RESET` (réinitialisation du pilote graphique, la machine servait à autre chose en même temps). La passe suivante, identique, est passée.
+
+Ce qui reste à faire ou à vérifier :
+
+- Les effets Niagara sont les modèles du moteur, sans réglage : gerbes blanches trop grandes, et la flamme de bouche ne suit pas l’axe du canon. À refaire à la main.
+- Les attaquants bots gagnent rarement (scores 0-2 ou 1-1) : la pose de la bombe n’a pas été vérifiée.
+- La maquette est sans décor ni destruction. L’intérieur reste sombre (Lumen seul, sans lumière intérieure).
+- Les animations C++ sont vérifiées seulement sur les captures (pose de visée, arme en main). Les transitions n’ont pas été contrôlées image par image.
+- Le contrôle F de porte place le joueur devant la porte par téléportation : le trajet jusqu’à la porte n’est pas testé.
+
+### Taille
+
+`unreal/Content/` : **184 Mo** (372 `.uasset`, 1 `.umap`, tous en LFS). Les plus gros fichiers sont le ciel HDRI (19 Mo), `SK_Operator` (9 Mo) et `Tetes_albedo` (8 Mo, 3072 × 2048). Seule la recrue (corps M, tête et équipement) est importée. Les textures des armes et des objets sont limitées à 2048. Les 49 sons sont en WAV.
+
+### Version empaquetée
+
+`RunUAT BuildCookRun -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -map=/Game/Breche/Maps/Pavillon` : BUILD SUCCESSFUL, sans correction de code. Archive dans `build/unreal_package/Windows/` (1,1 Go, hors dépôt), exécutable `Breche/Binaries/Win64/Breche.exe`. Les 9 contrôles passent dans la version empaquetée (`Breche.exe -nullrhi -nosound -BrecheTest`).
+
+Retour de Claude :

@@ -1,0 +1,65 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "BrecheTest.generated.h"
+
+class ABrecheGameMode;
+class ABrecheDoor;
+class ACameraActor;
+
+/**
+ * Automated checks of a running match (the Godot tests/runner.gd for Unreal), active only with
+ * -BrecheTest on the command line:
+ *
+ *	UnrealEditor-Cmd.exe Breche.uproject /Game/Breche/Maps/Pavillon -game -nullrhi -nosound -BrecheTest
+ *		[-BrecheShots=<folder>] (with -RenderOffscreen instead of -nullrhi) [-BrecheSeconds=<real limit>]
+ *
+ * Prints one line per check, "BRECHE_TEST <name> OK|FAIL <detail>", then quits: the player spawns, bots
+ * move, see and shoot, the dead go limp (ragdoll), rounds follow each other, a door opens on F and in
+ * front of bots, a bullet goes through a door. With -BrecheShots it saves views as PNG on the way.
+ */
+UCLASS()
+class BRECHE_API UBrecheTest : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Tick(float Dt) override;
+	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UBrecheTest, STATGROUP_Tickables); }
+	virtual bool IsTickable() const override { return bActive; }
+
+private:
+	void Report(const FString& Name, bool bOk, const FString& Detail);
+	void Shot(const FString& Name);
+	void ViewFrom(const FVector& Eye, const FVector& Target);
+	void ViewPlayer();
+	ABrecheDoor* NearestDoor(const FVector& P, bool bClosed, ABrecheDoor* Except = nullptr) const;
+	void Finish();
+
+	bool bActive = false;
+	FString ShotDir;
+	double Started = 0.0;
+	float Limit = 300.f;
+	float GameTime = 0.f;
+	int32 Step = 0;
+	float StepAt = 0.f;
+	TMap<FString, bool> Results;
+	TMap<TWeakObjectPtr<AActor>, FVector> StartPos;
+	TSet<TWeakObjectPtr<AActor>> RagdollChecked;
+	TSet<TWeakObjectPtr<AActor>> Movers;
+	int32 BotCount = 0;
+	TMap<TWeakObjectPtr<ABrecheDoor>, bool> DoorWasOpen;
+	int32 BotDoorOpens = 0;
+	bool DoorAimed = false;
+	bool bSawEnemy = false;
+	int32 Ragdolls = 0;
+	int32 DeadChecked = 0;
+	int32 FirstRound = 0;
+	TWeakObjectPtr<ABrecheDoor> TestDoor;
+	TWeakObjectPtr<class ABrecheCombatant> RagdollBody;
+	float RagdollShotAt = 0.f;
+	TWeakObjectPtr<ACameraActor> Camera;
+};

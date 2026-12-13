@@ -63,6 +63,13 @@ public:
 	bool bArmWound = false;
 	/** Pitch of the aim in degrees (bots, third-person aim offset). */
 	float AimPitch = 0.f;
+	/** Bullets fired since spawning (tests and stats). */
+	int32 ShotsFired = 0;
+
+	/** Suit colour of a side (Match.ATTACK_SUIT / DEFENSE_SUIT in Godot), linear. */
+	static FLinearColor SuitColor(EBrecheSide InSide);
+	/** Team colours on the Tint_Main / Tint_Accent / Tint_Suit slots of `Target` (Assets.tint in Godot). */
+	void ApplyTint(class UMeshComponent* Target) const;
 
 	/** Called by the match right after spawning. */
 	virtual void Setup(ABrecheGameMode* InGame, EBrecheSide InSide, FName InOp, FName Primary, const FString& InName);

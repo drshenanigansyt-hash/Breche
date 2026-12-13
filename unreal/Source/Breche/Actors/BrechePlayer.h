@@ -35,6 +35,9 @@ public:
 	FVector DamageDir = FVector::ZeroVector;
 
 	virtual FVector AimDirection() const override;
+	virtual void Setup(ABrecheGameMode* InGame, EBrecheSide InSide, FName InOp, FName Primary, const FString& InName) override;
+	/** The door or other usable thing in front of the player (tests). */
+	AActor* InteractTargetActor() const { return InteractTarget.Get(); }
 	void Say(const FString& Text, float Seconds = 2.5f);
 	bool IsSprinting() const { return bSprinting; }
 
