@@ -81,6 +81,11 @@ void ABrecheHUD::DrawHUD()
 		{
 			GetTextSize(P->InteractHint, TW, TH, Font);
 			DrawText(P->InteractHint, White, C.X - TW * 0.5f, C.Y + 60.f, Font);
+			if (P->InteractProgress > 0.f)
+			{
+				DrawRect(FLinearColor(0, 0, 0, 0.5f), C.X - 120.f, C.Y + 90.f, 240.f, 8.f);
+				DrawRect(White, C.X - 120.f, C.Y + 90.f, 240.f * P->InteractProgress, 8.f);
+			}
 		}
 		// Hurt: a red edge on the side the shot came from.
 		if (P->DamageFlash > 0.f)

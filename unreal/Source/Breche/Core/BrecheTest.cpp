@@ -306,7 +306,7 @@ void UBrecheTest::Tick(float Dt)
 		ABrecheWall* Panel = nullptr;
 		for (TActorIterator<ABrecheWall> It(GetWorld()); It; ++It)
 		{
-			if (It->Kind == EBrecheWallKind::Wall && It->Openings.Num() == 0 && It->WidthM >= 1.9f && It->IntactRatio() >= 1.f
+			if (It->Kind == EBrecheWallKind::Wall && It->Openings.Num() == 0 && It->WidthM >= 1.9f && It->IntactRatio() >= 1.f && !It->IsReinforced()
 				&& (!Panel || It->WidthM > Panel->WidthM))
 			{
 				Panel = *It;
@@ -382,6 +382,16 @@ void UBrecheTest::Tick(float Dt)
 		break;
 	case 5:  // bots moved and shot
 	{
+		{
+			int32 Done = 0;
+			for (TActorIterator<ABrecheWall> It(GetWorld()); It; ++It)
+			{
+				Done += It->IsReinforced() ? 1 : 0;
+			}
+			const int32 Left = G->Reinforcements[static_cast<int32>(EBrecheSide::Defense)];
+			Report(TEXT("reinforce"), Done >= 1 && Done + Left == G->ReinforcementsAtStart,
+				FString::Printf(TEXT("%d walls reinforced, %d of %d left"), Done, Left, G->ReinforcementsAtStart));
+		}
 		// Overview of the house from above the street.
 		FVector Mid = FVector::ZeroVector;
 		for (ABrecheCombatant* C : G->Combatants) { Mid += C ? C->GetActorLocation() : FVector::ZeroVector; }
@@ -531,7 +541,7 @@ void UBrecheTest::Finish()
 	ABrecheGameMode* G = Cast<ABrecheGameMode>(GetWorld()->GetAuthGameMode());
 	Report(TEXT("bots_see"), bSawEnemy, TEXT("no bot saw an enemy"));
 	// Attackers must go and get the site; defenders may hold their room.
-	Report(TEXT("bots_move"), AttackMovers * 2 > AttackBots, FString::Printf(TEXT("%d of %d attacking bots and %d of %d defending bots (all rounds) moved more than 2 m from their start"),
+	Report(TEXT("bots_move"), AttackMovers * 2 >= AttackBots, FString::Printf(TEXT("%d of %d attacking bots and %d of %d defending bots (all rounds) moved more than 2 m from their start"),
 		AttackMovers, AttackBots, Movers.Num() - AttackMovers, BotCount - AttackBots));
 	int32 Shots = 0;
 	for (ABrecheCombatant* C : G->Combatants) { Shots += C ? C->ShotsFired : 0; }

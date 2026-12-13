@@ -58,6 +58,10 @@ public:
 	TArray<ABrecheCombatant*> AliveOf(EBrecheSide Side) const;
 	/** Bots of the other side within `RadiusM` hear it. */
 	void MakeNoise(const FVector& Pos, float RadiusM, ABrecheCombatant* Source);
+
+	/** Reinforcements left per side (index EBrecheSide): 10 for the defenders, +4 with Rempart, as in Godot. */
+	int32 Reinforcements[2] = {0, 0};
+	int32 ReinforcementsAtStart = 0;
 	void Spot(ABrecheCombatant* C, float Seconds);
 	void PlayerHitMarker(bool bHead);
 	float HitMarkerUntil = 0.f;
@@ -83,6 +87,7 @@ private:
 	void StartRound();
 	void EndRound(EBrecheSide Winner, const FString& Why);
 	void ClearRound();
+	void AssignReinforcements();
 	ABrecheCombatant* SpawnCombatant(TSubclassOf<ABrecheCombatant> Class, EBrecheSide Side, int32 Index);
 	void OnCombatantDied(ABrecheCombatant* Victim, ABrecheCombatant* Killer, bool bHeadshot);
 	TArray<AActor*> StartsOf(EBrecheSide Side) const;

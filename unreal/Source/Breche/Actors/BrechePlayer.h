@@ -29,6 +29,7 @@ public:
 	float Ads = 0.f;
 	float Pitch = 0.f;  // degrees, + up
 	FString InteractHint;
+	float InteractProgress = 0.f;  // 0..1 while a held interaction runs
 	FString Message;
 	float MessageUntil = 0.f;
 	float DamageFlash = 0.f;
@@ -68,7 +69,7 @@ private:
 	void Reload();
 	void ToggleCrouch();
 	void Interact();
-	void UpdateInteraction();
+	void UpdateInteraction(float Dt);
 	void UpdateView(float Dt);
 	float CloseToWall() const;
 
@@ -92,4 +93,7 @@ private:
 	float WhizAt = -10.f;
 	float WeaponClearance = 0.f;
 	TWeakObjectPtr<AActor> InteractTarget;
+	TWeakObjectPtr<class ABrecheWall> ReinforceTarget;
+	bool bInteractHeld = false;
+	float InteractTime = 0.f;
 };

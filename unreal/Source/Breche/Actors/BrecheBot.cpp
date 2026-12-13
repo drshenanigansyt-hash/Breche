@@ -1,8 +1,10 @@
 #include "Actors/BrecheBot.h"
+#include "Map/BrecheWall.h"
 #include "Core/BrecheAssets.h"
 #include "Core/BrecheGameMode.h"
 #include "Core/BrecheSettings.h"
 #include "AIController.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "NavigationSystem.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -85,6 +87,14 @@ void ABrecheBot::Tick(float Dt)
 	{
 		return;
 	}
+	if (!BusyAction.IsNone() && BusyLeft > 0.f)
+	{
+		BusyLeft -= Dt;
+		if (BusyLeft <= 0.f)
+		{
+			FinishBusy();
+		}
+	}
 	Think -= Dt;
 	if (Think <= 0.f)
 	{
@@ -131,6 +141,10 @@ void ABrecheBot::Decide()
 	ScanEnemies();
 	if (Game->Phase == EBrechePhase::Prep)
 	{
+		if (Side == EBrecheSide::Defense && DoPrepTasks())
+		{
+			return;
+		}
 		if (Side == EBrecheSide::Defense && !bHasGoal)
 		{
 			// Defenders spread around the objective.
@@ -321,5 +335,75 @@ void ABrecheBot::OnDamaged(float Amount, ABrecheCombatant* Attacker)
 	{
 		Hear(Attacker->GetActorLocation());
 		Look = (Attacker->GetActorLocation() - GetActorLocation()).GetSafeNormal();
+	}
+}
+
+bool ABrecheBot::DoPrepTasks()
+{
+	if (!BusyAction.IsNone())
+	{
+		return true;
+	}
+	const int32 S = static_cast<int32>(Side);
+	while (Tasks.Num() && (!Tasks[0].Wall.IsValid() || !Tasks[0].Wall->CanReinforce() || Game->Reinforcements[S] <= 0))
+	{
+		Tasks.RemoveAt(0);
+	}
+	if (!Tasks.Num())
+	{
+		return false;
+	}
+	const FReinforceTask& T = Tasks[0];
+	const FVector P = GetActorLocation();
+	// MoveToLocation stops within its acceptance radius plus the capsule: about 85 cm from the point.
+	if (FVector::Dist2D(P, T.Stand) > 110.f || FMath::Abs(P.Z - GetSimpleCollisionHalfHeight() - T.Stand.Z) > 150.f)
+	{
+		AAIController* C = AI();
+		const bool bMoving = C && C->GetMoveStatus() == EPathFollowingStatus::Moving;
+		if (!bHasGoal || FVector::Dist(Goal, T.Stand) > 40.f || !bMoving)
+		{
+			// A stand point the bot cannot reach is given up after a few tries.
+			if (bHasGoal && FVector::Dist(Goal, T.Stand) <= 40.f && ++TaskTries > 3)
+			{
+				Tasks.RemoveAt(0);
+				TaskTries = 0;
+				bHasGoal = false;
+				return true;
+			}
+			Go(T.Stand);
+		}
+		return true;
+	}
+	TaskTries = 0;
+	ABrecheWall* W = T.Wall.Get();
+	Look = W->Kind == EBrecheWallKind::Floor
+		? FVector(0.01f, 0.f, -1.f).GetSafeNormal()
+		: (W->FromPanel(FVector(W->WidthM * 0.5f, 1.2f, 0.f)) - EyePosition()).GetSafeNormal();
+	if (AAIController* C = AI())
+	{
+		C->StopMovement();
+	}
+	bHasGoal = false;
+	UE_LOG(LogTemp, Display, TEXT("BRECHE %s reinforces %s"), *GetName(), *W->GetName());
+	BusyAction = "reinforce";
+	BusyLeft = OpId == "rempart" ? 1.5f : 3.f;
+	return true;
+}
+
+void ABrecheBot::FinishBusy()
+{
+	const FName Kind = BusyAction;
+	BusyAction = NAME_None;
+	BusyLeft = 0.f;
+	if (Kind == "reinforce" && Tasks.Num())
+	{
+		const int32 S = static_cast<int32>(Side);
+		ABrecheWall* W = Tasks[0].Wall.Get();
+		if (W && W->CanReinforce() && Game->Reinforcements[S] > 0)
+		{
+			Game->Reinforcements[S] -= 1;
+			W->Reinforce(Tasks[0].Stand);
+		}
+		Tasks.RemoveAt(0);
 	}
 }

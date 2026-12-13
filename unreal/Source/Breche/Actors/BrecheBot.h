@@ -23,6 +23,14 @@ public:
 	int32 Skill = 1;
 
 	void Hear(const FVector& Pos);
+
+	/** Preparation work handed out by the game mode: a panel to reinforce and where to stand. */
+	struct FReinforceTask
+	{
+		TWeakObjectPtr<class ABrecheWall> Wall;
+		FVector Stand;
+	};
+	TArray<FReinforceTask> Tasks;
 	bool CanSee(const ABrecheCombatant* C) const;
 	virtual FVector AimDirection() const override { return Look; }
 
@@ -43,6 +51,8 @@ private:
 	static const FSkill& SkillData(int32 Level);
 
 	void Decide();
+	bool DoPrepTasks();
+	void FinishBusy();
 	void ScanEnemies();
 	bool Combat(float Dt);
 	void IdleScan(float Dt);
@@ -61,6 +71,8 @@ private:
 	float Think = 0.f;
 	FVector Goal = FVector::ZeroVector;
 	bool bHasGoal = false;
+	float BusyLeft = 0.f;
+	int32 TaskTries = 0;
 	FVector HoldPoint = FVector::ZeroVector;
 	float IdleLook = 0.f;
 	bool bCrouchPeek = false;

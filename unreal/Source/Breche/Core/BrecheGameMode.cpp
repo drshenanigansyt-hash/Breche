@@ -146,6 +146,7 @@ void ABrecheGameMode::StartRound()
 	{
 		C->OnDied.AddUObject(this, &ABrecheGameMode::OnCombatantDied);
 	}
+	AssignReinforcements();
 	Phase = EBrechePhase::Prep;
 	PhaseLeft = PrepTime;
 	BrecheAssets::Play2D(this, "round_start", -4.f);
@@ -297,4 +298,70 @@ bool ABrecheGameMode::IsInside(const FVector& P) const
 	FHitResult Hit;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(BrecheRoof), false);
 	return GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 30.f), P + FVector(0, 0, 3000.f), ECC_Sight, Q);
+}
+
+void ABrecheGameMode::AssignReinforcements()
+{
+	const int32 Def = static_cast<int32>(EBrecheSide::Defense);
+	Reinforcements[0] = 0;
+	Reinforcements[Def] = 10;
+	TArray<ABrecheBot*> Defenders;
+	for (ABrecheCombatant* C : Combatants)
+	{
+		if (!C || C->Side != EBrecheSide::Defense)
+		{
+			continue;
+		}
+		if (C->OpId == "rempart")
+		{
+			Reinforcements[Def] += 4;
+		}
+		if (ABrecheBot* B = Cast<ABrecheBot>(C))
+		{
+			B->Tasks.Reset();
+			Defenders.Add(B);
+		}
+	}
+	ReinforcementsAtStart = Reinforcements[Def];
+	if (!Defenders.Num())
+	{
+		return;
+	}
+	// Until the port has rooms and bomb sites, the panels around the objective stand in for Godot's
+	// reinforce_targets(): walls within 9 m on its floor, and the hatches above or below it.
+	const FVector Obj = ObjectivePoint();
+	TArray<ABrecheWall*> Targets;
+	for (TActorIterator<ABrecheWall> It(GetWorld()); It; ++It)
+	{
+		ABrecheWall* W = *It;
+		const bool bFloor = W->Kind == EBrecheWallKind::Floor;
+		const FVector C = W->FromPanel(FVector(W->WidthM * 0.5f, W->HeightM * 0.5f, 0.f));
+		if (W->CanReinforce() && FVector::Dist2D(C, Obj) < 900.f && FMath::Abs(C.Z - Obj.Z) < (bFloor ? 350.f : 200.f))
+		{
+			Targets.Add(W);
+		}
+	}
+	for (int32 I = Targets.Num() - 1; I > 0; --I)
+	{
+		Targets.Swap(I, FMath::RandHelper(I + 1));
+	}
+	for (int32 K = 0; K < Targets.Num(); ++K)
+	{
+		ABrecheWall* W = Targets[K];
+		FVector Stand;
+		if (W->Kind == EBrecheWallKind::Floor)
+		{
+			// Godot's reinforce_stand_point(): on top of the hatch, 0.9 m to its side.
+			Stand = W->FromPanel(FVector(W->WidthM * 0.5f, W->HeightM * 0.5f, -0.1f)) + FVector(0.f, 90.f, 10.f);
+		}
+		else
+		{
+			// On the objective's side of the wall, 0.75 m from it.
+			const FVector C = W->FromPanel(FVector(W->WidthM * 0.5f, 0.f, 0.f));
+			const float S = FVector::DotProduct(Obj - C, W->Front()) >= 0.f ? 1.f : -1.f;
+			Stand = W->FromPanel(FVector(W->WidthM * 0.5f, 0.f, 0.75f * S));
+		}
+		Defenders[K % Defenders.Num()]->Tasks.Add({W, Stand});
+	}
+	UE_LOG(LogTemp, Display, TEXT("BRECHE reinforce targets %d around %s, %d defending bots, %d reinforcements"), Targets.Num(), *Obj.ToString(), Defenders.Num(), Reinforcements[Def]);
 }

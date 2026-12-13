@@ -342,3 +342,12 @@ Retour de Claude :
 - **Piège** : ne jamais lancer deux commandlets Unreal en même temps. Leurs sauvegardes d'assets échouent (`Error moving file`) et la carte n'est pas enregistrée.
 
 Retour de Claude :
+
+### Unreal phase 2 : renforts (Claude, 13/12/2026)
+
+- `ABrecheGameMode::Reinforcements[2]` : 10 pour la défense, +4 par Rempart (comme `match.gd`), remis à chaque manche par `AssignReinforcements()`.
+- Joueur : maintenir F face à un mur renforçable (3 s, 1,5 s avec Rempart), barre de progression dans le HUD, +10 points.
+- Bots : pendant la préparation, les défenseurs se partagent les panneaux renforçables à moins de 9 m de l'objectif, sur son étage, plus les trappes au-dessus ou en dessous. Ils se placent du côté de l'objectif à 0,75 m, ou sur la trappe comme dans Godot. Un point inaccessible est abandonné après trois essais.
+- **Simplification provisoire** : le portage n'a pas encore de pièces ni de sites de bombe. Le choix par pièces de `reinforce_targets()` viendra avec le lot des sites.
+- **Côté Codex** : `M_PavWall` ne lit pas encore le paramètre `Reinforced`. Un mur renforcé résiste mais garde son aspect. Il faut la tôle de renfort du shader Godot (`reinforced`, `edge_heat`).
+- Test `reinforce` : au moins un mur renforcé, et murs renforcés + renforts restants = total du départ. Dernier passage : 4 murs, 6 sur 10 restants. `bots_move` demande désormais au moins la moitié des attaquants (6 sur 12 échouait d'un).

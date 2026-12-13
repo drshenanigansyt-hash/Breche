@@ -1,4 +1,5 @@
 #include "Actors/BrechePlayer.h"
+#include "Map/BrecheWall.h"
 #include "Actors/BrecheDoor.h"
 #include "Core/BrecheAssets.h"
 #include "Core/BrecheGameMode.h"
@@ -172,6 +173,7 @@ void ABrechePlayer::SetupPlayerInputComponent(UInputComponent* Input)
 	Hold("Aim", &bAimHeld);
 	Hold("Sprint", &bSprintHeld);
 	Hold("LeanLeft", &bLeanLeft);
+	Hold("Interact", &bInteractHeld);
 	Hold("LeanRight", &bLeanRight);
 	In->BindActionValueLambda(A("Fire"), T::Started, [this](const FInputActionValue&) { TryFire(); });
 	In->BindAction(A("Reload"), T::Started, this, &ABrechePlayer::Reload);
@@ -286,7 +288,7 @@ void ABrechePlayer::Tick(float Dt)
 	{
 		TryFire();
 	}
-	UpdateInteraction();
+	UpdateInteraction(Dt);
 	UpdateView(Dt);
 }
 
@@ -393,10 +395,11 @@ void ABrechePlayer::TryFire()
 	}
 }
 
-void ABrechePlayer::UpdateInteraction()
+void ABrechePlayer::UpdateInteraction(float Dt)
 {
 	InteractHint.Reset();
 	InteractTarget.Reset();
+	ABrecheWall* Panel = nullptr;
 	FHitResult Hit;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(BrecheInteract), false, this);
 	const FVector From = Camera->GetComponentLocation();
@@ -407,6 +410,50 @@ void ABrechePlayer::UpdateInteraction()
 			InteractTarget = Door;
 			InteractHint = Door->IsOpen() ? TEXT("F : Fermer la porte") : TEXT("F : Ouvrir la porte");
 		}
+		else if (ABrecheWall* W = Cast<ABrecheWall>(Hit.GetActor()))
+		{
+			if (Side == EBrecheSide::Defense && Game && Game->Reinforcements[static_cast<int32>(Side)] > 0 && W->CanReinforce())
+			{
+				Panel = W;
+			}
+		}
+	}
+	// Reinforcing, as in Godot: hold the key 3 s (1.5 s for Rempart) while facing the wall.
+	const int32 Left = Game ? Game->Reinforcements[static_cast<int32>(Side)] : 0;
+	if (!Panel || !bInteractHeld || !bAlive)
+	{
+		if (Panel)
+		{
+			InteractHint = FString::Printf(TEXT("Maintenir F : Renforcer le mur (%d restants)"), Left);
+		}
+		if (BusyAction == "reinforce")
+		{
+			BusyAction = NAME_None;
+		}
+		ReinforceTarget.Reset();
+		InteractTime = 0.f;
+		InteractProgress = 0.f;
+		return;
+	}
+	if (ReinforceTarget.Get() != Panel)
+	{
+		ReinforceTarget = Panel;
+		InteractTime = 0.f;
+	}
+	const float Duration = OpId == "rempart" ? 1.5f : 3.f;
+	BusyAction = "reinforce";
+	InteractTime += Dt;
+	InteractProgress = FMath::Min(InteractTime / Duration, 1.f);
+	InteractHint = FString::Printf(TEXT("Renforcement du mur (%d restants)"), Left);
+	if (InteractTime >= Duration)
+	{
+		Game->Reinforcements[static_cast<int32>(Side)] -= 1;
+		Panel->Reinforce(GetActorLocation());
+		Score += 10;
+		BusyAction = NAME_None;
+		ReinforceTarget.Reset();
+		InteractTime = 0.f;
+		InteractProgress = 0.f;
 	}
 }
 
