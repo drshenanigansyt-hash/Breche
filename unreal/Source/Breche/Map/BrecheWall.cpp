@@ -7,9 +7,13 @@
 #include "NavigationSystem.h"
 #include "Navigation/NavLinkProxy.h"
 #include "AI/Navigation/NavLinkDefinition.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Misc/App.h"
+#include "UObject/ConstructorHelpers.h"
 
-// Port of scripts/map/destructible.gd. Rubble piles and physics chunks are not ported yet: a breach
-// throws dust and impact particles instead.
+// Port of scripts/map/destructible.gd. Floor rubble is cosmetic and does not simulate physics.
 
 namespace
 {
@@ -32,6 +36,8 @@ ABrecheWall::ABrecheWall()
 	Skin->SetCollisionProfileName("BlockAll");
 	Skin->SetCanEverAffectNavigation(true);
 	RootComponent = Skin;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	RubbleMesh = Cube.Object;
 }
 
 void ABrecheWall::OnConstruction(const FTransform& Xf)
@@ -438,6 +444,10 @@ void ABrecheWall::DestroyAll()
 
 void ABrecheWall::Restore()
 {
+	if (FloorRubble)
+	{
+		FloorRubble->ClearInstances();
+	}
 	EdgeHeat = 0.f;
 	SetActorTickEnabled(false);
 	if (Mid)
@@ -538,6 +548,7 @@ void ABrecheWall::RemoveCells(TArray<int32> Indices, const FVector& FxPos, const
 	Rebuild();
 	UpdateNavLinks();
 	Debris(FxPos, FxNormal, Indices.Num());
+	ScatterFloorRubble(FxPos, Indices.Num());
 	if (Indices.Num() > 2)
 	{
 		BrecheAssets::Play3D(this, Kind != EBrecheWallKind::Barricade ? FName("debris") : FName("wood_break"), FxPos, 0.f, 45.f);
@@ -704,6 +715,52 @@ void ABrecheWall::Spark(const FVector& P, const FVector& N)
 {
 	BrecheAssets::Effect(this, "impact_metal", P, N.Rotation());
 	BrecheAssets::Play3D(this, "ricochet", P, -6.f, 25.f);
+}
+
+void ABrecheWall::ScatterFloorRubble(const FVector& Origin, int32 MissingCells)
+{
+	constexpr int32 MaxPerWall = 32;
+	const int32 Existing = FloorRubble ? FloorRubble->GetInstanceCount() : 0;
+	if (MissingCells < 4 || Existing >= MaxPerWall || !RubbleMesh ||
+		GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender())
+	{
+		return;
+	}
+
+	// Separate random stream: visual variation never changes gameplay randomness.
+	FRandomStream Random(int32(HashCombine(GetTypeHash(GetActorLocation()), GetTypeHash(Alive))));
+	const int32 Count = FMath::Min(MaxPerWall - Existing, FMath::Clamp(MissingCells / 2, 3, 12));
+	const FCollisionObjectQueryParams Objects(ECC_WorldStatic);
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(BrecheRubble), false, this);
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const FVector Sample = Origin + FVector(Random.FRandRange(-68.f, 68.f),
+			Random.FRandRange(-68.f, 68.f), 12.f);
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByObjectType(Hit, Sample, Sample - FVector(0, 0, 420.f), Objects, Query) ||
+			Hit.ImpactNormal.Z <= 0.94f)
+		{
+			continue;
+		}
+
+		if (!FloorRubble)
+		{
+			FloorRubble = NewObject<UInstancedStaticMeshComponent>(this);
+			FloorRubble->SetupAttachment(Skin);
+			FloorRubble->SetStaticMesh(RubbleMesh);
+			FloorRubble->SetCollisionProfileName(TEXT("NoCollision"));
+			FloorRubble->SetCanEverAffectNavigation(false);
+			FloorRubble->SetCastShadow(false);
+			FloorRubble->SetCullDistances(1400, 1700);
+			FloorRubble->RegisterComponent();
+		}
+		const FVector Scale(Random.FRandRange(0.045f, 0.16f), Random.FRandRange(0.04f, 0.12f),
+			Random.FRandRange(0.017f, 0.045f));
+		const FRotator Rotation(Random.FRandRange(-5.f, 5.f), Random.FRandRange(0.f, 360.f),
+			Random.FRandRange(-8.f, 8.f));
+		const FVector Position = Hit.ImpactPoint + FVector(0, 0, Scale.Z * 50.0 + 1.0);
+		FloorRubble->AddInstance(FTransform(Rotation, Position, Scale), true);
+	}
 }
 
 void ABrecheWall::Debris(const FVector& P, const FVector& N, int32 Count)

@@ -360,3 +360,11 @@ Retour de Claude :
 - Retenu du patch de pause de Codex (`breche-unreal-pause-menu.patch`, non appliqué : il doublait la pause et la touche Échap) : remise à zéro des touches maintenues à l'ouverture de la pause, et Échap qui referme la pause.
 - Test `-BrecheMenus` : 9 contrôles (chaque écran, deux manches lancées depuis l'écran d'opérateur, pause et reprise, fin de match, retour à l'accueil). Aperçu : `build/blender/ue_menus.png`.
 - Reste à faire : vignettes des armes (Godot les rend en 3D), choix de l'apparition et du site (avec le lot des sites), les quatre autres cartes. `bots_move` reste instable (4 à 8 attaquants sur 12 bougent selon les passages) : des bots attaquants restent à leur apparition, à examiner.
+
+### Unreal : tôle des renforts et gravats (patch de Codex, intégré par Claude, 14/12/2026)
+
+- `breche-unreal-pavillon-visuals.patch` appliqué tel quel : `M_PavWall` affiche la tôle `painted_metal_shutter` du côté renforcé (paramètre `Reinforced` = ±1, comme `wall.gdshader`), le bord chauffé rougeoie (`EdgeHeat`) ; les ouvertures laissent jusqu'à 32 fragments décoratifs par mur au sol (instances de cube, sans collision), effacés par `Restore()`.
+- Matériau régénéré seul avec `BRECHE_ONLY=wall_material` (voir `unreal/Tools/LOT_VISUEL_PAVILLON.md`), sans erreur.
+- Vérifié en rendu : nouvelle vue `wall_reinforced` dans le test de match (un mur renforcé par les bots, vu du côté des défenseurs) et `wall_breach` pour les gravats. Les 12 contrôles passent.
+- Reste : les gravats sont des cubes gris (matériau par défaut) ; leur donner la matière du mur. Les éclats physiques ne sont toujours pas portés.
+- Build empaquetée : `Dim` renommé `DimText` dans les menus (masquait une déclaration d'un en-tête du moteur, erreur C4459 en compilation de jeu).

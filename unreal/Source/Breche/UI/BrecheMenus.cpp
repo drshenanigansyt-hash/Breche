@@ -31,7 +31,7 @@ namespace
 {
 	// Godot's ACCENT, Color(0.98, 0.6, 0.16), given in sRGB.
 	const FLinearColor Accent = FLinearColor(FColor(250, 153, 41));
-	const FLinearColor Dim(1.f, 1.f, 1.f, 0.6f);
+	const FLinearColor DimText(1.f, 1.f, 1.f, 0.6f);
 	const FLinearColor PanelColor(0.012f, 0.014f, 0.02f, 0.86f);
 	const FLinearColor ButtonColor(0.1f, 0.11f, 0.14f, 1.f);
 
@@ -330,7 +330,7 @@ void FBrecheMenus::ShowMain()
 	Add(V, Choices({{TEXT("Attaque"), 0}, {TEXT("Défense"), 1}, {TEXT("Au hasard"), -1}}, StartSide, [this](int32 X) { StartSide = X; ShowMain(); }));
 	Add(V, Label(TEXT("Difficulté des bots"), 16));
 	Add(V, Choices({{TEXT("Recrue"), 0}, {TEXT("Normal"), 1}, {TEXT("Vétéran"), 2}}, Difficulty, [this](int32 X) { Difficulty = X; ShowMain(); }));
-	Add(V, Label(TEXT("Première équipe à 4 manches. Changement de camp après la 3e."), 14, Dim));
+	Add(V, Label(TEXT("Première équipe à 4 manches. Changement de camp après la 3e."), 14, DimText));
 	Add(V, Button(TEXT("LANCER LA PARTIE"), [this]()
 	{
 		Defer([](FBrecheMenus& M)
@@ -356,7 +356,7 @@ void FBrecheMenus::ShowMain()
 	TSharedRef<SWidget> Right = Panel(Card, 896.f);
 	Add(Card, Label(TEXT("01    /    LE PAVILLON"), 34, Accent, false, true), 0.f);
 	Add(Card, Label(TEXT("Maison de banlieue sur deux niveaux, jardin et rue. Murs fragiles, trappes et fenêtres : la carte d'origine de Brèche."), 18));
-	Add(Card, Label(TEXT("Riviera, Dépôt, Méridien et Canopée arrivent avec la suite du portage."), 14, Dim));
+	Add(Card, Label(TEXT("Riviera, Dépôt, Méridien et Canopée arrivent avec la suite du portage."), 14, DimText));
 
 	SetScreen("main", SNew(SOverlay)
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(70.f, 38.f, 0.f, 0.f)[Left]
@@ -409,7 +409,7 @@ void FBrecheMenus::ShowControls(TFunction<void()> Back)
 		Grid->AddSlot(1, I).Padding(0.f, 3.f)[Label(Rows[I].Value, 16, FLinearColor::White, false)];
 	}
 	Add(V, Grid);
-	Add(V, Label(TEXT("Les touches suivent la position du clavier : sur AZERTY, avancer est sur Z. Gadgets, drones et caméras arrivent avec la suite du portage."), 14, Dim));
+	Add(V, Label(TEXT("Les touches suivent la position du clavier : sur AZERTY, avancer est sur Z. Gadgets, drones et caméras arrivent avec la suite du portage."), 14, DimText));
 	Add(V, Button(TEXT("Retour"), [this, Back]() { Defer([Back](FBrecheMenus&) { Back(); }); }), 10.f);
 	SetScreen("controls", SNew(SOverlay) + SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(70.f, 60.f, 0.f, 0.f)[P]);
 }
@@ -478,7 +478,7 @@ void FBrecheMenus::ShowSelect()
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[Label(O.Name, 19, bOn ? FLinearColor::Black : FLinearColor::White, false, true)]
-				+ SVerticalBox::Slot().AutoHeight()[Label(Gd ? Gd->Name : FString(), 14, bOn ? FLinearColor(0, 0, 0, 0.75f) : Dim, false)]
+				+ SVerticalBox::Slot().AutoHeight()[Label(Gd ? Gd->Name : FString(), 14, bOn ? FLinearColor(0, 0, 0, 0.75f) : DimText, false)]
 			]
 		]);
 	}
@@ -533,7 +533,7 @@ void FBrecheMenus::ShowSelect()
 		Add(Right, Label(TEXT("Tenez la maison jusqu'à la fin du temps ou éliminez les attaquants."), 16));
 		Add(Right, Label(TEXT("Pendant les 45 s de préparation, renforcez les murs (maintenir F face au mur)."), 16));
 	}
-	Add(Right, Label(TEXT("Sites de bombe, désamorceur et choix de l'apparition arrivent avec la suite du portage."), 14, Dim));
+	Add(Right, Label(TEXT("Sites de bombe, désamorceur et choix de l'apparition arrivent avec la suite du portage."), 14, DimText));
 	Add(Right, Button(TEXT("PRÊT"), [this]() { Defer([](FBrecheMenus& M) { M.ReadyRound(); }); }, 26, true, 64.f), 14.f);
 	Add(Right, Button(TEXT("Abandonner la partie"), [this]() { Defer([](FBrecheMenus& M) { M.QuitMatch(); }); }));
 

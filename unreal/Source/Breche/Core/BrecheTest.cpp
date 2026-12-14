@@ -391,6 +391,30 @@ void UBrecheTest::Tick(float Dt)
 			Shot(TEXT("wall_breach"));
 		}
 		StepAt = GameTime + 7.f;
+		Step = ShotDir.IsEmpty() ? 5 : 43;
+		break;
+	case 43:  // a wall reinforced by the bots, seen from the defenders' side (the metal)
+	{
+		ABrecheWall* Best = nullptr;
+		for (TActorIterator<ABrecheWall> It(GetWorld()); It; ++It)
+		{
+			if (It->IsReinforced() && It->Kind != EBrecheWallKind::Floor && (!Best || It->WidthM > Best->WidthM))
+			{
+				Best = *It;
+			}
+		}
+		if (Best)
+		{
+			const float S = Best->GetMetalSide();
+			ViewFrom(Best->FromPanel(FVector(Best->WidthM * 0.5f + 0.6f, 1.6f, 2.2f * S)), Best->FromPanel(FVector(Best->WidthM * 0.5f, 1.3f, 0.f)));
+		}
+		StepAt = GameTime + 1.f;
+		Step = Best ? 44 : 5;
+		break;
+	}
+	case 44:
+		Shot(TEXT("wall_reinforced"));
+		StepAt = GameTime + 2.f;
 		Step = 5;
 		break;
 	case 5:  // bots moved and shot

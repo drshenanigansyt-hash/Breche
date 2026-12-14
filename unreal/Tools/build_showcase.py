@@ -14,6 +14,7 @@ import builtins
 import json
 import re
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -24,7 +25,8 @@ builtins.BRECHE_LIB = True
 import build_map as bm  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-DUMP = json.loads((ROOT / "build" / "ue_src" / "pavillon" / "pavillon.json").read_text(encoding="utf-8"))
+WALL_MATERIAL_ONLY = os.environ.get("BRECHE_ONLY") == "wall_material"
+DUMP = {} if WALL_MATERIAL_ONLY else json.loads((ROOT / "build" / "ue_src" / "pavillon" / "pavillon.json").read_text(encoding="utf-8"))
 BASE = "/Game/Breche"
 MAT = f"{BASE}/Materials/Pavillon"
 assets = unreal.EditorAssetLibrary
@@ -207,8 +209,20 @@ float4 nb = Texture2DSample(NorB, NorBSampler, uv * ScaleB);
 float4 rb = Texture2DSample(ArmB, ArmBSampler, uv * ScaleB);
 float3 alb; float4 ntex; float3 arm; float namount = 1.0;
 bool core = VC.g > 0.5;
+bool metal_face = !core && Reinforced * facing > 0.5;
+float3 actor_pos = float3(AP.x, AP.z, AP.y) * 0.01;
+// The outer skin of the cut exposes metal only on the reinforced side.
+bool metal_rim = core && VC.b > 0.5 && Reinforced * dot(wpos - actor_pos, fd) > 0.01;
 float mottled = g.grain(wpos * 54.0) * 0.66 + g.grain(wpos * 195.0) * 0.34;
-if (core) {
+if (metal_rim) {
+	alb = lerp(float3(0.18, 0.20, 0.21), float3(0.46, 0.43, 0.39), mottled);
+	ntex = float4(0.5, 0.5, 1, 1); arm = float3(1.0, 0.62, 0.78); namount = 0.0;
+} else if (metal_face) {
+	float2 metal_uv = uv * 0.6;
+	alb = Texture2DSample(TexR, TexRSampler, metal_uv).rgb;
+	ntex = Texture2DSample(NorR, NorRSampler, metal_uv);
+	arm = Texture2DSample(ArmR, ArmRSampler, metal_uv).rgb;
+} else if (core) {
 	if (WallKind > 0.5 && WallKind < 1.5) {
 		float course = wpos.y / 0.082;
 		float joint = 0.082 * abs(frac(course) - 0.5);
@@ -223,7 +237,7 @@ if (core) {
 	alb = sb.rgb * TintB.rgb; ntex = nb; arm = rb.rgb;
 	if (facing > -0.5) { alb *= 0.62; arm.g = 0.95; }
 }
-if (!core && abs(facing) > 0.5) {
+if (!core && !metal_face && abs(facing) > 0.5) {
 	bool side_a = facing > 0.5;
 	float band = side_a ? TileHA : TileHB;
 	float along = dot(wpos, normalize(cross(float3(0, 1, 0), fd)));
@@ -259,6 +273,9 @@ float3 n = g.world_normal(ntex, T, B, wn, namount);
 NormalOut = float3(n.x, n.z, n.y);
 Rough = arm.g;
 AO = arm.r;
+Metal = (metal_face || metal_rim) ? arm.b : 0.0;
+float rim = metal_rim ? 1.0 : (metal_face ? smoothstep(0.25, 1.0, VC.r) : 0.0);
+Emission = float3(1.0, 0.29, 0.043) * saturate(EdgeHeat) * rim;
 return alb;
 """
 
@@ -340,15 +357,21 @@ def wire_outputs(m, c, metal=False):
 
 
 def build_wall():
+	for short in ("diff", "nor", "arm"):
+		path = tex_path("painted_metal_shutter", short)
+		if not assets.does_asset_exist(path):
+			raise RuntimeError(f"Missing reinforcement texture: {path}")
 	m = fresh_material("M_PavWall")
 	ins = ["WP", "VN", "VC", "TexA", "NorA", "ArmA", "TexB", "NorB", "ArmB", "TintA", "TintB", "FrontDir",
-		"ScaleA", "ScaleB", "TileHA", "TileHB", "TileTintA", "TileTintB", "PaperA", "PaperB", "WallKind"]
-	c = custom(m, WALL_CODE, ins, [("Rough", F1), ("AO", F1), ("NormalOut", F3)])
+		"ScaleA", "ScaleB", "TileHA", "TileHB", "TileTintA", "TileTintB", "PaperA", "PaperB", "WallKind", "TexR", "NorR", "ArmR", "Reinforced", "EdgeHeat", "AP"]
+	c = custom(m, WALL_CODE, ins, [("Rough", F1), ("AO", F1), ("NormalOut", F3), ("Metal", F1), ("Emission", F3)])
 	common_inputs(m, c)
+	ap = expr(m, unreal.MaterialExpressionActorPositionWS, -1400, -500)
+	mel.connect_material_expressions(ap, "", c, "AP")
 	vc = expr(m, unreal.MaterialExpressionVertexColor, -1400, -200)
 	mel.connect_material_expressions(vc, "", c, "VC")
 	y = -100
-	for side, s in (("A", "plastered_wall_04"), ("B", "plastered_wall_04")):
+	for side, s in (("A", "plastered_wall_04"), ("B", "plastered_wall_04"), ("R", "painted_metal_shutter")):
 		for kind, short in (("Tex", "diff"), ("Nor", "nor"), ("Arm", "arm")):
 			mel.connect_material_expressions(tex_object(m, f"{kind}{side}", tex_path(s, short), short, -1400, y), "", c, f"{kind}{side}")
 			y += 110
@@ -356,10 +379,11 @@ def build_wall():
 			("FrontDir", unreal.LinearColor(0, 0, 1, 0)), ("TileTintA", lin((0.86, 0.86, 0.86))), ("TileTintB", lin((0.86, 0.86, 0.86)))):
 		mel.connect_material_expressions(vector(m, name, val, -1100, y), "", c, name)
 		y += 110
-	for name, val in (("ScaleA", 0.5), ("ScaleB", 0.5), ("TileHA", 0.0), ("TileHB", 0.0), ("PaperA", 0.0), ("PaperB", 0.0), ("WallKind", 0.0)):
+	for name, val in (("ScaleA", 0.5), ("ScaleB", 0.5), ("TileHA", 0.0), ("TileHB", 0.0), ("PaperA", 0.0), ("PaperB", 0.0), ("WallKind", 0.0), ("Reinforced", 0.0), ("EdgeHeat", 0.0)):
 		mel.connect_material_expressions(scalar(m, name, val, -1100, y), "", c, name)
 		y += 80
-	wire_outputs(m, c)
+	wire_outputs(m, c, metal=True)
+	mel.connect_material_property(c, "Emission", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 	compile_material(m)
 	assets.save_loaded_asset(m, False)
 	return m
@@ -806,6 +830,10 @@ def lighting():
 
 
 def main():
+	if WALL_MATERIAL_ONLY:
+		build_wall()
+		log("wall material saved without rebuilding the Pavillon map")
+		return
 	parents = {"wall": build_wall(), "slab": build_slab(), "std": build_std()}
 	build_tuft()
 	build_grime()

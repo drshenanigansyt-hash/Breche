@@ -6,6 +6,8 @@
 #include "BrecheWall.generated.h"
 
 class UProceduralMeshComponent;
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 
@@ -90,6 +92,8 @@ public:
 	float IntactRatio() const;
 	bool IsFullyOpen() const { return Alive == 0; }
 	bool IsReinforced() const { return bReinforced; }
+	/** Panel side (+1 front, -1 back) the metal faces: the defenders' side. */
+	float GetMetalSide() const { return MetalSide; }
 	int32 Columns() const { return Cols; }
 	int32 RowCount() const { return Rows; }
 	const TArray<float>& CellHp() const { return Hp; }
@@ -123,6 +127,7 @@ private:
 	void Spark(const FVector& P, const FVector& N);
 	void Debris(const FVector& P, const FVector& N, int32 Count);
 	FName DebrisKind() const;
+	void ScatterFloorRubble(const FVector& Origin, int32 MissingCells);
 	UMaterialInstanceDynamic* Dynamic();
 	/** Godot's House._on_surface_changed: a link across each new walkable hole, one down an opened hatch. */
 	void UpdateNavLinks();
@@ -147,6 +152,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> Mid;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> RubbleMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> FloorRubble;
 
 	TArray<FVector2D> NavHoles;  // panel-frame runs [x0, x1] already linked
 	bool bFloorOpened = false;
