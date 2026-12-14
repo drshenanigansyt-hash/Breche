@@ -145,6 +145,10 @@ void ABrechePlayer::BuildInput()
 	Bind(Make("Reload", EV::Boolean), EKeys::R);
 	Bind(Make("Interact", EV::Boolean), EKeys::F);
 	Bind(Make("Melee", EV::Boolean), EKeys::V);
+	UInputAction* PauseA = Make("Pause", EV::Boolean);
+	Bind(PauseA, EKeys::Escape);
+	Bind(PauseA, EKeys::P);
+	PauseA->bTriggerWhenPaused = true;  // Échap also closes the pause menu
 	// French keyboards send the top row as & é " ' unless shifted: bind both.
 	UInputAction* Primary = Make("Primary", EV::Boolean);
 	Bind(Primary, EKeys::One);
@@ -179,6 +183,7 @@ void ABrechePlayer::SetupPlayerInputComponent(UInputComponent* Input)
 	In->BindAction(A("Reload"), T::Started, this, &ABrechePlayer::Reload);
 	In->BindAction(A("Crouch"), T::Started, this, &ABrechePlayer::ToggleCrouch);
 	In->BindAction(A("Interact"), T::Started, this, &ABrechePlayer::Interact);
+	In->BindActionValueLambda(A("Pause"), T::Started, [this](const FInputActionValue&) { if (Game) Game->TogglePause(); });
 	In->BindActionValueLambda(A("Melee"), T::Started, [this](const FInputActionValue&)
 	{
 		if (bAlive && BusyAction.IsNone())
@@ -487,4 +492,10 @@ void ABrechePlayer::OnDamaged(float Amount, ABrecheCombatant* Attacker)
 void ABrechePlayer::OnLanded(float SpeedMs)
 {
 	LandDip = FMath::Clamp((SpeedMs - 3.f) / 6.f, 0.2f, 1.f);
+}
+
+void ABrechePlayer::ClearHeldInput()
+{
+	MoveInput = FVector2D::ZeroVector;
+	bFireHeld = bAimHeld = bSprintHeld = bLeanLeft = bLeanRight = bInteractHeld = false;
 }

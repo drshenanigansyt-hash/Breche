@@ -10,6 +10,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
 #include "Map/BrecheWall.h"
+#include "UI/BrecheMenus.h"
+#include "Camera/CameraActor.h"
 
 ABrecheGameMode::ABrecheGameMode()
 {
@@ -26,8 +28,18 @@ APawn* ABrecheGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlaye
 void ABrecheGameMode::BeginPlay()
 {
 	Super::BeginPlay();
-	// Until the menus exist (Codex, UMG): straight into a match as the attacking recruit.
-	StartMatch(true, 1);
+	const TCHAR* Cmd = FCommandLine::Get();
+	const bool bAuto = FParse::Param(Cmd, TEXT("BrecheShowcase")) || (FParse::Param(Cmd, TEXT("BrecheTest")) && !FParse::Param(Cmd, TEXT("BrecheMenus")));
+	FBrecheMenus::LoadOptions(GetWorld());
+	if (bAuto)
+	{
+		// Tests and showcase: straight into a match as the attacking recruit.
+		StartMatch(true, 1);
+		return;
+	}
+	Menus = MakeShared<FBrecheMenus>(this);
+	MenuCamera();
+	Menus->ShowMain();
 }
 
 void ABrecheGameMode::StartMatch(bool bPlayerAttacks, int32 Skill)
@@ -35,10 +47,27 @@ void ABrecheGameMode::StartMatch(bool bPlayerAttacks, int32 Skill)
 	PlayerSide = bPlayerAttacks ? EBrecheSide::Attack : EBrecheSide::Defense;
 	BotSkill = Skill;
 	ScoreAttack = ScoreDefense = 0;
+	TeamScore[0] = TeamScore[1] = 0;
+	Stats.Reset();
 	Round = 0;
+	// Fixed names per team for the whole match (Godot's team_names), the player first.
+	const TArray<FString>& Names = BrecheCatalog::BotNames();
+	for (int32 T = 0; T < 2; ++T)
+	{
+		TeamNames[T].Reset();
+		for (int32 I = 0; I < TeamSize; ++I)
+		{
+			TeamNames[T].Add(T == 0 && I == 0 ? FString(TEXT("Vous")) : Names[NameCursor++ % Names.Num()]);
+		}
+	}
 	const FOperatorData& Op = BrecheCatalog::Operator(BrecheCatalog::Roster(PlayerSide).Last());
 	PlayerOp = Op.Id;
 	PlayerPrimary = Op.Primaries[0];
+	if (Menus)
+	{
+		EnterSelect();
+		return;
+	}
 	StartRound();
 }
 
@@ -104,7 +133,9 @@ void ABrecheGameMode::StartRound()
 	Round += 1;
 	// Sides swap after the third round.
 	const EBrecheSide Side = Round <= 3 ? PlayerSide : OtherSide(PlayerSide);
-	if (Round == 4)
+	RoundSide = Side;
+	bStatsCollected = false;
+	if (Round == 4 && !Menus)
 	{
 		const FOperatorData& Op = BrecheCatalog::Operator(BrecheCatalog::Roster(Side).Last());
 		PlayerOp = Op.Id;
@@ -135,9 +166,8 @@ void ABrecheGameMode::StartRound()
 			}
 			const FOperatorData& Op = BrecheCatalog::Operator(Roster[FMath::RandHelper(Roster.Num())]);
 			const FName Primary = Op.Primaries[FMath::RandHelper(Op.Primaries.Num())];
-			const TArray<FString>& Names = BrecheCatalog::BotNames();
 			Bot->Skill = BotSkill;
-			Bot->Setup(this, S, Op.Id, Primary, Names[NameCursor++ % Names.Num()]);
+			Bot->Setup(this, S, Op.Id, Primary, TeamNames[T][I]);
 			Bot->SpawnDefaultController();
 			Combatants.Add(Bot);
 		}
@@ -154,6 +184,7 @@ void ABrecheGameMode::StartRound()
 
 void ABrecheGameMode::ClearRound()
 {
+	CollectStats();
 	// Godot builds the house anew each round: every wall, hatch and barricade comes back whole.
 	for (TActorIterator<ABrecheWall> It(GetWorld()); It; ++It)
 	{
@@ -177,6 +208,13 @@ void ABrecheGameMode::ClearRound()
 void ABrecheGameMode::Tick(float Dt)
 {
 	Super::Tick(Dt);
+	if (MenuCam && Menus && Menus->IsShown() && !Player)
+	{
+		// A slow turn around the house behind the menus, as Godot's menu background.
+		MenuAngle += Dt * 0.04f;
+		const FVector Eye = MenuCenter + FVector(FMath::Cos(MenuAngle) * 2600.f, FMath::Sin(MenuAngle) * 2600.f, 900.f);
+		MenuCam->SetActorLocationAndRotation(Eye, (MenuCenter + FVector(0, 0, 250.f) - Eye).Rotation());
+	}
 	Clock += Dt;
 	PhaseLeft -= Dt;
 	switch (Phase)
@@ -198,9 +236,18 @@ void ABrecheGameMode::Tick(float Dt)
 	case EBrechePhase::RoundEnd:
 		if (PhaseLeft <= 0.f)
 		{
-			if (ScoreAttack >= RoundsToWin || ScoreDefense >= RoundsToWin)
+			if (TeamScore[0] >= RoundsToWin || TeamScore[1] >= RoundsToWin)
 			{
 				Phase = EBrechePhase::MatchEnd;
+				if (Menus)
+				{
+					CollectStats();
+					Menus->ShowMatchOver();
+				}
+			}
+			else if (Menus)
+			{
+				EnterSelect();
 			}
 			else
 			{
@@ -220,6 +267,7 @@ void ABrecheGameMode::EndRound(EBrecheSide Winner, const FString& Why)
 		return;
 	}
 	(Winner == EBrecheSide::Attack ? ScoreAttack : ScoreDefense) += 1;
+	TeamScore[Winner == RoundSide ? 0 : 1] += 1;
 	const EBrecheSide Mine = Player ? Player->Side : PlayerSide;
 	LastRoundText = FString::Printf(TEXT("%s : %s"), Winner == Mine ? TEXT("Manche gagnée") : TEXT("Manche perdue"), *Why);
 	BrecheAssets::Play2D(this, Winner == Mine ? "round_win" : "round_lose", -2.f);
@@ -364,4 +412,113 @@ void ABrecheGameMode::AssignReinforcements()
 		Defenders[K % Defenders.Num()]->Tasks.Add({W, Stand});
 	}
 	UE_LOG(LogTemp, Display, TEXT("BRECHE reinforce targets %d around %s, %d defending bots, %d reinforcements"), Targets.Num(), *Obj.ToString(), Defenders.Num(), Reinforcements[Def]);
+}
+
+void ABrecheGameMode::CollectStats()
+{
+	if (bStatsCollected || Round == 0)
+	{
+		return;
+	}
+	bStatsCollected = true;
+	for (ABrecheCombatant* C : Combatants)
+	{
+		if (!IsValid(C))
+		{
+			continue;
+		}
+		FBrecheStat& St = Stats.FindOrAdd(C->DisplayName);
+		St.Team = C->Side == RoundSide ? 0 : 1;
+		St.Op = BrecheCatalog::Operator(C->OpId).Name;
+		St.Kills += C->Kills;
+		St.Deaths += C->Deaths;
+		St.Score += C->Score;
+	}
+}
+
+void ABrecheGameMode::MenuStartMatch(EBrecheSide Side, int32 Skill)
+{
+	StartMatch(Side == EBrecheSide::Attack, Skill);
+}
+
+void ABrecheGameMode::EnterSelect()
+{
+	ClearRound();
+	Phase = EBrechePhase::Select;
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	MenuCamera();
+	if (Menus)
+	{
+		Menus->ShowSelect();
+	}
+}
+
+void ABrecheGameMode::BeginRound()
+{
+	if (Phase == EBrechePhase::Select)
+	{
+		StartRound();
+	}
+}
+
+void ABrecheGameMode::QuitToMenu()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	bStatsCollected = true;  // an abandoned round is not counted
+	ClearRound();
+	Phase = EBrechePhase::Select;
+	Round = 0;
+	MenuCamera();
+	if (Menus)
+	{
+		Menus->ShowMain();
+	}
+}
+
+void ABrecheGameMode::TogglePause()
+{
+	if (!Menus || !Player || Phase == EBrechePhase::Select || Phase == EBrechePhase::MatchEnd)
+	{
+		return;
+	}
+	if (UGameplayStatics::IsGamePaused(this))
+	{
+		Resume();
+		return;
+	}
+	UGameplayStatics::SetGamePaused(this, true);
+	Player->ClearHeldInput();
+	Menus->ShowPause();
+}
+
+void ABrecheGameMode::Resume()
+{
+	UGameplayStatics::SetGamePaused(this, false);
+	if (Menus)
+	{
+		Menus->Hide();
+	}
+}
+
+void ABrecheGameMode::MenuCamera()
+{
+	UWorld* W = GetWorld();
+	if (!MenuCam)
+	{
+		// The house: the middle of the walls.
+		FBox Box(ForceInit);
+		for (TActorIterator<ABrecheWall> It(W); It; ++It)
+		{
+			Box += It->GetActorLocation();
+		}
+		MenuCenter = Box.IsValid ? Box.GetCenter() : FVector::ZeroVector;
+		MenuCenter.Z = 0.f;
+		MenuAngle = -2.2f;
+		MenuCam = W->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), FTransform(MenuCenter + FVector(0, 0, 900.f)));
+	}
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(W, 0))
+	{
+		PC->SetViewTarget(MenuCam);
+	}
 }

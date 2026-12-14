@@ -1,6 +1,7 @@
 #include "UI/BrecheHUD.h"
 #include "Actors/BrechePlayer.h"
 #include "Core/BrecheGameMode.h"
+#include "UI/BrecheMenus.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Kismet/GameplayStatics.h"
@@ -25,7 +26,8 @@ void ABrecheHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	ABrecheGameMode* G = Cast<ABrecheGameMode>(UGameplayStatics::GetGameMode(this));
-	if (!G || !Canvas)
+	// The menus cover everything; between rounds (no player yet) there is nothing to show.
+	if (!G || !Canvas || (G->Menus && (G->Menus->IsShown() || !G->Player)))
 	{
 		return;
 	}
@@ -36,7 +38,7 @@ void ABrecheHUD::DrawHUD()
 
 	// Top: score, phase, time left.
 	const int32 Left = FMath::Max(0, FMath::CeilToInt(G->PhaseLeft));
-	const FString Top = FString::Printf(TEXT("ATT %d  -  %d DEF      %s  %d:%02d"), G->ScoreAttack, G->ScoreDefense, *PhaseName(G->Phase), Left / 60, Left % 60);
+	const FString Top = FString::Printf(TEXT("%s   VOUS %d  -  %d EUX      %s  %d:%02d"), G->Player && G->Player->Side == EBrecheSide::Defense ? TEXT("DÉF") : TEXT("ATT"), G->TeamScore[0], G->TeamScore[1], *PhaseName(G->Phase), Left / 60, Left % 60);
 	float TW, TH;
 	GetTextSize(Top, TW, TH, Font);
 	DrawText(Top, White, C.X - TW * 0.5f, 18.f, Font);
@@ -107,7 +109,7 @@ void ABrecheHUD::DrawHUD()
 	if (G->Phase == EBrechePhase::RoundEnd || G->Phase == EBrechePhase::MatchEnd)
 	{
 		const FString R = G->Phase == EBrechePhase::MatchEnd
-			? FString::Printf(TEXT("Match terminé  %d - %d"), G->ScoreAttack, G->ScoreDefense)
+			? FString::Printf(TEXT("Match terminé  %d - %d"), G->TeamScore[0], G->TeamScore[1])
 			: G->LastRoundText;
 		GetTextSize(R, TW, TH, Font, 2.f);
 		DrawText(R, White, C.X - TW * 0.5f, C.Y - 120.f, Font, 2.f);

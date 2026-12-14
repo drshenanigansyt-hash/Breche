@@ -1,4 +1,6 @@
 #include "Core/BrecheTest.h"
+#include "UI/BrecheMenus.h"
+#include "Data/BrecheCatalog.h"
 #include "Core/BrecheGameMode.h"
 #include "Actors/BrechePlayer.h"
 #include "Actors/BrecheBot.h"
@@ -37,6 +39,7 @@ void UBrecheTest::OnWorldBeginPlay(UWorld& InWorld)
 	FParse::Value(FCommandLine::Get(), TEXT("BrecheShots="), ShotDir);
 	FParse::Value(FCommandLine::Get(), TEXT("BrecheSeconds="), Limit);
 	bShowcase = FParse::Param(FCommandLine::Get(), TEXT("BrecheShowcase"));
+	bMenuTest = FParse::Param(FCommandLine::Get(), TEXT("BrecheMenus"));
 	UE_LOG(LogBrecheTest, Display, TEXT("BRECHE_TEST start, shots: %s"), ShotDir.IsEmpty() ? TEXT("no") : *ShotDir);
 }
 
@@ -50,13 +53,13 @@ void UBrecheTest::Report(const FString& Name, bool bOk, const FString& Detail)
 	UE_LOG(LogBrecheTest, Display, TEXT("BRECHE_TEST %s %s %s"), *Name, bOk ? TEXT("OK") : TEXT("FAIL"), *Detail);
 }
 
-void UBrecheTest::Shot(const FString& Name)
+void UBrecheTest::Shot(const FString& Name, bool bUI)
 {
 	if (ShotDir.IsEmpty())
 	{
 		return;
 	}
-	FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, Name + TEXT(".png")), false, false);
+	FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotDir, Name + TEXT(".png")), bUI, false);
 	UE_LOG(LogBrecheTest, Display, TEXT("BRECHE_TEST shot %s"), *Name);
 }
 
@@ -119,6 +122,16 @@ void UBrecheTest::Tick(float Dt)
 	if (bShowcase)
 	{
 		TickShowcase(Real);
+		return;
+	}
+	if (bMenuTest)
+	{
+		if (Real > Limit)
+		{
+			Report(TEXT("menus_time"), false, TEXT("time limit"));
+			Finish();
+		}
+		TickMenus();
 		return;
 	}
 	ABrechePlayer* Player = G->Player;
@@ -539,19 +552,150 @@ void UBrecheTest::Finish()
 		return;
 	}
 	ABrecheGameMode* G = Cast<ABrecheGameMode>(GetWorld()->GetAuthGameMode());
-	Report(TEXT("bots_see"), bSawEnemy, TEXT("no bot saw an enemy"));
-	// Attackers must go and get the site; defenders may hold their room.
-	Report(TEXT("bots_move"), AttackMovers * 2 >= AttackBots, FString::Printf(TEXT("%d of %d attacking bots and %d of %d defending bots (all rounds) moved more than 2 m from their start"),
-		AttackMovers, AttackBots, Movers.Num() - AttackMovers, BotCount - AttackBots));
-	int32 Shots = 0;
-	for (ABrecheCombatant* C : G->Combatants) { Shots += C ? C->ShotsFired : 0; }
-	Report(TEXT("bots_shoot"), Shots > 0, FString::Printf(TEXT("%d shots"), Shots));
-	Report(TEXT("ragdoll"), Ragdolls > 0 && Ragdolls == DeadChecked, FString::Printf(TEXT("%d of %d dead went limp"), Ragdolls, DeadChecked));
-	Report(TEXT("rounds"), G && G->Round >= FirstRound + 2, FString::Printf(TEXT("round %d, score %d-%d"), G ? G->Round : 0, G ? G->ScoreAttack : 0, G ? G->ScoreDefense : 0));
-	Report(TEXT("door_bot"), BotDoorOpens > 0, TEXT("no door opened in front of a bot"));
+	if (!bMenuTest)
+	{
+		Report(TEXT("bots_see"), bSawEnemy, TEXT("no bot saw an enemy"));
+		// Attackers must go and get the site; defenders may hold their room.
+		Report(TEXT("bots_move"), AttackMovers * 2 >= AttackBots, FString::Printf(TEXT("%d of %d attacking bots and %d of %d defending bots (all rounds) moved more than 2 m from their start"),
+			AttackMovers, AttackBots, Movers.Num() - AttackMovers, BotCount - AttackBots));
+		int32 Shots = 0;
+		for (ABrecheCombatant* C : G->Combatants) { Shots += C ? C->ShotsFired : 0; }
+		Report(TEXT("bots_shoot"), Shots > 0, FString::Printf(TEXT("%d shots"), Shots));
+		Report(TEXT("ragdoll"), Ragdolls > 0 && Ragdolls == DeadChecked, FString::Printf(TEXT("%d of %d dead went limp"), Ragdolls, DeadChecked));
+		Report(TEXT("rounds"), G && G->Round >= FirstRound + 2, FString::Printf(TEXT("round %d, score %d-%d"), G ? G->Round : 0, G ? G->ScoreAttack : 0, G ? G->ScoreDefense : 0));
+		Report(TEXT("door_bot"), BotDoorOpens > 0, TEXT("no door opened in front of a bot"));
+	}
 	int32 Fails = 0;
 	for (const TPair<FString, bool>& R : Results) { Fails += R.Value ? 0 : 1; }
 	UE_LOG(LogBrecheTest, Display, TEXT("BRECHE_TEST done %d checks, %d failed, %.0f s real, %.0f s game"), Results.Num(), Fails, FPlatformTime::Seconds() - Started, GameTime);
 	bActive = false;
 	FPlatformMisc::RequestExit(false, TEXT("BrecheTest"));
+}
+
+// The menus, with -BrecheMenus: every screen, two rounds started from the operator screen, pause, the end
+// of the match and the way back to the home screen. Each check reads the screen the menus show.
+void UBrecheTest::TickMenus()
+{
+	ABrecheGameMode* G = Cast<ABrecheGameMode>(GetWorld()->GetAuthGameMode());
+	FBrecheMenus* M = G->Menus.Get();
+	if (!M || GameTime < StepAt)
+	{
+		return;
+	}
+	auto KillDefenders = [G]()
+	{
+		for (ABrecheCombatant* C : G->AliveOf(EBrecheSide::Defense))
+		{
+			C->Die(G->Player, false);
+		}
+	};
+	auto Ready = [G, M]()
+	{
+		const FOperatorData& Op = BrecheCatalog::Operator(BrecheCatalog::Roster(G->NextRoundSide())[0]);
+		G->ChooseOperator(Op.Id, Op.Primaries[0]);
+		M->Hide();
+		G->BeginRound();
+	};
+	StepAt = GameTime + 1.5f;
+	switch (Step)
+	{
+	case 0:
+		StepAt = GameTime + 3.f;  // the first frames: shaders, the camera turn
+		Step = 1;
+		break;
+	case 1:
+		Report(TEXT("menu_main"), M->IsShown() && M->Screen() == "main" && !G->Player, FString::Printf(TEXT("screen %s"), *M->Screen().ToString()));
+		Shot(TEXT("menu_main"), true);
+		Step = 101;
+		break;
+	case 101:
+		M->ShowOptions([M]() { M->ShowMain(); });
+		Step = 2;
+		break;
+	case 2:
+		Report(TEXT("menu_options"), M->Screen() == "options", M->Screen().ToString());
+		Shot(TEXT("menu_options"), true);
+		Step = 102;
+		break;
+	case 102:
+		M->ShowControls([M]() { M->ShowMain(); });
+		Step = 3;
+		break;
+	case 3:
+		Shot(TEXT("menu_controls"), true);
+		Step = 103;
+		break;
+	case 103:
+		G->MenuStartMatch(EBrecheSide::Attack, 1);
+		Step = 4;
+		break;
+	case 4:
+		Report(TEXT("menu_select"), M->Screen() == "select" && G->Phase == EBrechePhase::Select && !G->Player,
+			FString::Printf(TEXT("screen %s, round %d"), *M->Screen().ToString(), G->Round));
+		Shot(TEXT("menu_select"), true);
+		Step = 104;
+		break;
+	case 104:
+		Ready();
+		StepAt = GameTime + 3.f;
+		Step = 5;
+		break;
+	case 5:
+		Report(TEXT("menu_round"), G->Player && G->Phase == EBrechePhase::Prep && !M->IsShown(),
+			FString::Printf(TEXT("player %d, phase %d, menu shown %d"), G->Player != nullptr, int32(G->Phase), M->IsShown()));
+		Shot(TEXT("menu_hud"), true);
+		Step = 105;
+		break;
+	case 105:
+		G->TogglePause();
+		Step = 6;
+		break;
+	case 6:
+		Report(TEXT("menu_pause"), UGameplayStatics::IsGamePaused(G) && M->Screen() == "pause", M->Screen().ToString());
+		Shot(TEXT("menu_pause"), true);
+		Step = 106;
+		break;
+	case 106:
+		G->TogglePause();  // what Échap does while paused
+		Report(TEXT("menu_resume"), !UGameplayStatics::IsGamePaused(G) && !M->IsShown(), FString::Printf(TEXT("paused %d, menu shown %d"), UGameplayStatics::IsGamePaused(G), M->IsShown()));
+		KillDefenders();
+		StepAt = GameTime + 8.f;
+		Step = 7;
+		break;
+	case 7:
+		Report(TEXT("menu_next_round"), M->Screen() == "select" && G->Round == 1 && G->TeamScore[0] == 1 && G->Stats.Num() == 10,
+			FString::Printf(TEXT("screen %s, round %d, score %d-%d, %d players in the table"), *M->Screen().ToString(), G->Round, G->TeamScore[0], G->TeamScore[1], G->Stats.Num()));
+		Shot(TEXT("menu_select2"), true);
+		Step = 107;
+		break;
+	case 107:
+		G->TeamScore[0] = 3;  // one more round and the match is won
+		Ready();
+		StepAt = GameTime + 2.f;
+		Step = 8;
+		break;
+	case 8:
+		KillDefenders();
+		StepAt = GameTime + 8.f;
+		Step = 9;
+		break;
+	case 9:
+		Report(TEXT("menu_over"), M->Screen() == "over" && G->Phase == EBrechePhase::MatchEnd,
+			FString::Printf(TEXT("screen %s, score %d-%d"), *M->Screen().ToString(), G->TeamScore[0], G->TeamScore[1]));
+		Shot(TEXT("menu_over"), true);
+		Step = 109;
+		break;
+	case 109:
+		G->QuitToMenu();
+		Step = 10;
+		break;
+	case 10:
+		Report(TEXT("menu_quit"), M->Screen() == "main" && G->Combatants.Num() == 0 && !UGameplayStatics::IsGamePaused(G),
+			FString::Printf(TEXT("screen %s, %d combatants"), *M->Screen().ToString(), G->Combatants.Num()));
+		Finish();
+		Step = 11;
+		break;
+	default:
+		break;
+	}
 }

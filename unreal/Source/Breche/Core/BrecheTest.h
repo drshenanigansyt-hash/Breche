@@ -35,15 +35,18 @@ public:
 	virtual void Tick(float Dt) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UBrecheTest, STATGROUP_Tickables); }
 	virtual bool IsTickable() const override { return bActive; }
+	virtual bool IsTickableWhenPaused() const override { return bMenuTest; }
 
 private:
 	void Report(const FString& Name, bool bOk, const FString& Detail);
-	void Shot(const FString& Name);
+	void Shot(const FString& Name, bool bUI = false);
 	void ViewFrom(const FVector& Eye, const FVector& Target);
 	void ViewPlayer();
 	ABrecheDoor* NearestDoor(const FVector& P, bool bClosed, ABrecheDoor* Except = nullptr) const;
 	void Finish();
 	void TickShowcase(float Real);
+	void TickMenus();
+	bool bMenuTest = false;
 
 	bool bActive = false;
 	bool bShowcase = false;

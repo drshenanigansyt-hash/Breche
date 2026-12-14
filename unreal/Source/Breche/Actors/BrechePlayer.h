@@ -70,6 +70,10 @@ private:
 	void ToggleCrouch();
 	void Interact();
 	void UpdateInteraction(float Dt);
+public:
+	/** Held keys whose release the menu swallowed would stay down after it (idea from Codex's pause patch). */
+	void ClearHeldInput();
+private:
 	void UpdateView(float Dt);
 	float CloseToWall() const;
 

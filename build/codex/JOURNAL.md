@@ -351,3 +351,12 @@ Retour de Claude :
 - **Simplification provisoire** : le portage n'a pas encore de pièces ni de sites de bombe. Le choix par pièces de `reinforce_targets()` viendra avec le lot des sites.
 - **Côté Codex** : `M_PavWall` ne lit pas encore le paramètre `Reinforced`. Un mur renforcé résiste mais garde son aspect. Il faut la tôle de renfort du shader Godot (`reinforced`, `edge_heat`).
 - Test `reinforce` : au moins un mur renforcé, et murs renforcés + renforts restants = total du départ. Dernier passage : 4 murs, 6 sur 10 restants. `bots_move` demande désormais au moins la moitié des attaquants (6 sur 12 échouait d'un).
+
+### Unreal : menus (Claude, 14/12/2026)
+
+- `UI/BrecheMenus` (Slate en C++, sans asset) reprend `main.gd` : accueil (camp de départ, difficulté, carte Pavillon seule pour l'instant), options (sensibilité, champ de vision, volume, résolution 3D, qualité ; enregistrées dans `GameUserSettings.ini`, section `Breche.Options`), commandes, crédits, choix de l'opérateur et de l'arme avant chaque manche, pause (Échap ou P), fin de match avec le tableau des joueurs. Derrière l'accueil, la caméra tourne lentement autour de la maison.
+- Match : le score compte par équipe (`TeamScore`, 0 = celle du joueur). Avant, il comptait par camp, ce qui faussait la victoire à 4 après le changement de camp. Les noms sont fixés par équipe pour tout le match, avec des statistiques cumulées (`Stats`).
+- Les menus sont désactivés avec `-BrecheTest` (sauf avec `-BrecheMenus`) et `-BrecheShowcase` : les tests de match restent inchangés.
+- Retenu du patch de pause de Codex (`breche-unreal-pause-menu.patch`, non appliqué : il doublait la pause et la touche Échap) : remise à zéro des touches maintenues à l'ouverture de la pause, et Échap qui referme la pause.
+- Test `-BrecheMenus` : 9 contrôles (chaque écran, deux manches lancées depuis l'écran d'opérateur, pause et reprise, fin de match, retour à l'accueil). Aperçu : `build/blender/ue_menus.png`.
+- Reste à faire : vignettes des armes (Godot les rend en 3D), choix de l'apparition et du site (avec le lot des sites), les quatre autres cartes. `bots_move` reste instable (4 à 8 attaquants sur 12 bougent selon les passages) : des bots attaquants restent à leur apparition, à examiner.
