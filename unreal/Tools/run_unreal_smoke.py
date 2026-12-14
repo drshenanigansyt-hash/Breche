@@ -12,7 +12,7 @@ import tempfile
 MAP = "/Game/Breche/Maps/Pavillon"
 REQUIRED = {
     "match": set("spawn door_restore prep_shortcut door_f door_bullet wall_bullet wall_breach reinforce bots_see bots_move bots_shoot ragdoll rounds door_bot".split()),
-    "menus": set("menu_main menu_options menu_select menu_round menu_pause menu_resume menu_next_round menu_over menu_quit".split()),
+    "menus": set("menu_main menu_options menu_select menu_round menu_mouse menu_pause menu_resume menu_spectate menu_next_round menu_spectate_reset menu_over menu_quit".split()),
 }
 MARKER = re.compile(r"(?:^|\bLogBrecheTest:\s+(?:Display:\s+)?)BRECHE_TEST\s+([^\r\n]+)", re.MULTILINE)
 REPORT = re.compile(r"([a-z][a-z0-9_]*)\s+(OK|FAIL)(?:\s|$)")

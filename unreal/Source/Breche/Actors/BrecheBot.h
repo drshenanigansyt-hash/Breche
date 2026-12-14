@@ -57,6 +57,8 @@ private:
 	bool Combat(float Dt);
 	void IdleScan(float Dt);
 	void Go(const FVector& P);
+	/** Has a goal it is far from, but is not walking to it any more. */
+	bool IsStalled() const;
 	void FaceLook();
 	AAIController* AI() const;
 

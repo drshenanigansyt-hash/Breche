@@ -1,6 +1,8 @@
 #include "UI/BrecheMenus.h"
+#include "Core/BrecheSceneLook.h"
 #include "Core/BrecheGameMode.h"
 #include "Core/BrecheSettings.h"
+#include "Core/BrecheMouseLook.h"
 #include "Data/BrecheCatalog.h"
 #include "Actors/BrecheCombatant.h"
 #include "Engine/GameViewportClient.h"
@@ -10,6 +12,8 @@
 #include "AudioDevice.h"
 #include "Containers/Ticker.h"
 #include "HAL/IConsoleManager.h"
+#include "Engine/PostProcessVolume.h"
+#include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/ConfigCacheIni.h"
@@ -232,12 +236,43 @@ void FBrecheMenus::SetOption(UWorld* World, const FString& Key, float Value)
 	ApplyOption(World, Key, Value);
 }
 
+namespace
+{
+	constexpr int32 DefaultGraphicsQuality = 2;
+	float ProfileResolution(int32 Quality)
+	{
+		static constexpr float Resolution[] = {70.f, 85.f, 100.f, 100.f};
+		return Resolution[FMath::Clamp(Quality, 0, 3)];
+	}
+
+	void ApplyPavillonLightingBudget(UWorld* World, bool bUltra)
+	{
+		if (!World || !World->GetMapName().EndsWith(TEXT("Pavillon")))
+		{
+			return;
+		}
+		const float Budget = bUltra ? 2.f : 1.f;
+		for (TActorIterator<APostProcessVolume> It(World); It; ++It)
+		{
+			if (!It->bUnbound)
+			{
+				continue;
+			}
+			FPostProcessSettings& Settings = It->Settings;
+			if (Settings.bOverride_LumenSceneLightingQuality) Settings.LumenSceneLightingQuality = Budget;
+			if (Settings.bOverride_LumenSceneDetail) Settings.LumenSceneDetail = Budget;
+			if (Settings.bOverride_LumenFinalGatherQuality) Settings.LumenFinalGatherQuality = Budget;
+			if (Settings.bOverride_LumenReflectionQuality) Settings.LumenReflectionQuality = Budget;
+		}
+	}
+}
+
 void FBrecheMenus::ApplyOption(UWorld* World, const FString& Key, float Value)
 {
 	UBrecheSettings* S = GetMutableDefault<UBrecheSettings>();
 	if (Key == TEXT("sensitivity"))
 	{
-		S->MouseSensitivity = Value;
+		S->MouseSensitivity = BrecheMouseLook::ClampSensitivity(Value);
 	}
 	else if (Key == TEXT("fov"))
 	{
@@ -257,16 +292,25 @@ void FBrecheMenus::ApplyOption(UWorld* World, const FString& Key, float Value)
 	{
 		if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
 		{
-			Cv->Set(Value, ECVF_SetByGameSetting);
+			Cv->Set(FMath::Clamp(Value, 60.f, 100.f), ECVF_SetByGameOverride);
+			UE_LOG(LogTemp, Display, TEXT("BRECHE_VISUAL screen_percentage=%.1f"), Cv->GetFloat());
 		}
 	}
 	else if (Key == TEXT("quality"))
 	{
+		const int32 Quality = FMath::Clamp(FMath::RoundToInt32(Value), 0, 3);
 		if (UGameUserSettings* U = GEngine ? GEngine->GetGameUserSettings() : nullptr)
 		{
-			U->SetOverallScalabilityLevel(FMath::Clamp(FMath::RoundToInt32(Value), 0, 3));
+			U->SetOverallScalabilityLevel(Quality);
 			U->ApplyNonResolutionSettings();
 		}
+		if (IConsoleVariable* HardwareLumen = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing")))
+		{
+			HardwareLumen->Set(Quality == 3 ? 1 : 0, ECVF_SetByGameOverride);
+		}
+		ApplyPavillonLightingBudget(World, Quality == 3);
+		BrecheSceneLook::Apply(World, Quality);
+		ApplyOption(World, TEXT("render_percent"), Option(TEXT("render_percent"), ProfileResolution(Quality)));
 	}
 }
 
@@ -276,23 +320,15 @@ void FBrecheMenus::LoadOptions(UWorld* World)
 	ApplyOption(World, TEXT("sensitivity"), Option(TEXT("sensitivity"), S->MouseSensitivity));
 	ApplyOption(World, TEXT("fov"), Option(TEXT("fov"), S->VerticalFov));
 	ApplyOption(World, TEXT("volume"), Option(TEXT("volume"), 1.f));
-	// Quality and resolution only once the player has picked them: the project's own defaults stay otherwise.
-	float V = 0.f;
-	if (GConfig && GConfig->GetFloat(Section, TEXT("quality"), V, GGameUserSettingsIni))
-	{
-		ApplyOption(World, TEXT("quality"), V);
-	}
-	if (GConfig && GConfig->GetFloat(Section, TEXT("render_percent"), V, GGameUserSettingsIni))
-	{
-		ApplyOption(World, TEXT("render_percent"), V);
-	}
+	ApplyOption(World, TEXT("quality"), Option(TEXT("quality"), DefaultGraphicsQuality));
 }
 
 TSharedRef<SWidget> FBrecheMenus::Slider(const FString& Title, const FString& Key, float Lo, float Hi, float Step)
 {
 	const UBrecheSettings* S = UBrecheSettings::Get();
-	const float Default = Key == TEXT("sensitivity") ? S->MouseSensitivity : Key == TEXT("fov") ? S->VerticalFov : Key == TEXT("render_percent") ? 100.f : 1.f;
-	const float Value = Option(Key, Default);
+	const float Default = Key == TEXT("sensitivity") ? S->MouseSensitivity : Key == TEXT("fov") ? S->VerticalFov : Key == TEXT("render_percent")
+		? ProfileResolution(FMath::RoundToInt32(Option(TEXT("quality"), DefaultGraphicsQuality))) : 1.f;
+	const float Value = FMath::Clamp(Option(Key, Default), Lo, Hi);
 	auto Fmt = [](float X) { return X >= 10.f ? FString::FromInt(FMath::RoundToInt32(X)) : FString::Printf(TEXT("%.2f"), X); };
 	TSharedRef<STextBlock> Lab = Label(FString::Printf(TEXT("%s : %s"), *Title, *Fmt(Value)), 16);
 	TWeakObjectPtr<ABrecheGameMode> G = Game;
@@ -368,12 +404,12 @@ void FBrecheMenus::ShowOptions(TFunction<void()> Back)
 	TSharedPtr<SVerticalBox> V;
 	TSharedRef<SWidget> P = Panel(V, 560.f);
 	Add(V, Label(TEXT("OPTIONS"), 40, Accent, false, true), 0.f);
-	Add(V, Slider(TEXT("Sensibilité de la souris"), TEXT("sensitivity"), 0.03f, 0.4f, 0.01f));
+	Add(V, Slider(TEXT("Sensibilité de la souris"), TEXT("sensitivity"), BrecheMouseLook::MinSensitivity, BrecheMouseLook::MaxSensitivity, 0.01f));
 	Add(V, Slider(TEXT("Champ de vision"), TEXT("fov"), 70.f, 110.f, 1.f));
 	Add(V, Slider(TEXT("Volume"), TEXT("volume"), 0.f, 1.f, 0.05f));
-	Add(V, Slider(TEXT("Résolution 3D maximale (%)"), TEXT("render_percent"), 60.f, 100.f, 5.f));
+	Add(V, Slider(TEXT("Résolution 3D (%)"), TEXT("render_percent"), 60.f, 100.f, 5.f));
 	Add(V, Label(TEXT("Qualité graphique"), 16));
-	const int32 Q = FMath::RoundToInt32(Option(TEXT("quality"), GEngine && GEngine->GetGameUserSettings() ? GEngine->GetGameUserSettings()->GetOverallScalabilityLevel() : 2));
+	const int32 Q = FMath::RoundToInt32(Option(TEXT("quality"), DefaultGraphicsQuality));
 	Add(V, Choices({{TEXT("Basse"), 0}, {TEXT("Moyenne"), 1}, {TEXT("Haute"), 2}, {TEXT("Ultra"), 3}}, Q, [this, Back](int32 X)
 	{
 		SetOption(Game.IsValid() ? Game->GetWorld() : nullptr, TEXT("quality"), float(X));
@@ -398,8 +434,8 @@ void FBrecheMenus::ShowControls(TFunction<void()> Back)
 		{TEXT("Tab"), TEXT("Tableau des scores")},
 		{TEXT("N"), TEXT("Passer la préparation")},
 		{TEXT("Échap / P"), TEXT("Pause")},
-		{TEXT("Clic gauche"), TEXT("Tirer")},
-		{TEXT("Clic droit"), TEXT("Viser")},
+		{TEXT("Clic gauche"), TEXT("Tirer / coéquipier suivant en spectateur")},
+		{TEXT("Clic droit"), TEXT("Viser / coéquipier précédent en spectateur")},
 	};
 	TSharedPtr<SVerticalBox> V;
 	TSharedRef<SWidget> P = Panel(V, 760.f);

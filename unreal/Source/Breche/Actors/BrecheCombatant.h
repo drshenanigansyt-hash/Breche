@@ -95,7 +95,7 @@ public:
 	EHitZone HitZone(const FVector& P, bool bHead) const;
 	virtual void TakeHit(float Amount, ABrecheCombatant* Attacker, bool bHeadshot, const FVector& Dir, const FVector& At);
 	void HealFull() { Health = MaxHealth; }
-	void Die(ABrecheCombatant* Killer, bool bHeadshot);
+	virtual void Die(ABrecheCombatant* Killer, bool bHeadshot);
 
 	void Suppress(float Amount, const FVector& At);
 	void SwitchWeapon(int32 I);

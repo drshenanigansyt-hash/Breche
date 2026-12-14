@@ -3,6 +3,7 @@
 #include "Core/BrecheAssets.h"
 #include "Core/BrecheGameMode.h"
 #include "Components/DecalComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
@@ -26,9 +27,18 @@ ABrecheDoor::ABrecheDoor()
 	// sockets "Handle" if it splits them. The leaf scales to the doorway.
 	LeafMesh = CreateDefaultSubobject<UStaticMeshComponent>("LeafMesh");
 	LeafMesh->SetupAttachment(Leaf);
-	LeafMesh->SetCollisionProfileName("BrecheDoor");
+	LeafMesh->SetCollisionProfileName("NoCollision");
 	LeafMesh->SetMobility(EComponentMobility::Movable);
 	LeafMesh->SetCanEverAffectNavigation(false);
+
+	// Interchange's box for the visual mesh includes the handles. Block only
+	// with the 3.4 cm leaf, leaving the authored clearance around the jambs.
+	SlabCollision = CreateDefaultSubobject<UBoxComponent>("SlabCollision");
+	SlabCollision->SetupAttachment(Leaf);
+	SlabCollision->SetMobility(EComponentMobility::Movable);
+	SlabCollision->SetCollisionProfileName("BrecheDoor");
+	SlabCollision->SetCanEverAffectNavigation(false);
+	SlabCollision->SetGenerateOverlapEvents(false);
 }
 
 void ABrecheDoor::OnConstruction(const FTransform& Xf)
@@ -38,12 +48,21 @@ void ABrecheDoor::OnConstruction(const FTransform& Xf)
 	{
 		LeafMesh->SetStaticMesh(BrecheAssets::Model("door"));
 	}
+	FitLeaf();
+}
+
+void ABrecheDoor::FitLeaf()
+{
+	LeafMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	LeafMesh->SetRelativeScale3D(FVector(Width / ModelW, 1.f, Height / ModelH));
+	SlabCollision->SetRelativeLocation(FVector(Width * 0.5f, 0.f, Height * 0.5f));
+	SlabCollision->SetBoxExtent(FVector(Width * 0.5f, 1.7f, Height * 0.5f));
 }
 
 void ABrecheDoor::BeginPlay()
 {
 	Super::BeginPlay();
+	FitLeaf();
 	RestoreForRound();
 }
 

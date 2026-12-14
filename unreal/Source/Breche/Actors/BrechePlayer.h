@@ -40,6 +40,9 @@ public:
 	/** The door or other usable thing in front of the player (tests). */
 	AActor* InteractTargetActor() const { return InteractTarget.Get(); }
 	void Say(const FString& Text, float Seconds = 2.5f);
+	virtual void Die(ABrecheCombatant* Killer, bool bHeadshot) override;
+	/** Living teammate currently on camera; never returns an opponent. */
+	const ABrecheCombatant* GetSpectateTarget() const;
 	bool IsSprinting() const { return bSprinting; }
 
 protected:
@@ -74,7 +77,14 @@ public:
 	/** Held keys whose release the menu swallowed would stay down after it (idea from Codex's pause patch). */
 	void ClearHeldInput();
 private:
+	friend class UBrecheTest;
 	void UpdateView(float Dt);
+	void UpdateCameraFov();
+	void CycleSpectateTarget(int32 Direction);
+	void UpdateSpectatorView();
+	TWeakObjectPtr<ABrecheCombatant> SpectateTarget;
+	FTransform EliminatedView;
+	float SpectateYaw = 0.f;
 	float CloseToWall() const;
 
 	UPROPERTY(Transient)

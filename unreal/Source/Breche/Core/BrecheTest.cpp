@@ -2,6 +2,9 @@
 #include "UI/BrecheMenus.h"
 #include "Data/BrecheCatalog.h"
 #include "Core/BrecheGameMode.h"
+#include "Core/BrecheMouseLook.h"
+#include "Core/BrecheSettings.h"
+#include "GameFramework/PlayerInput.h"
 #include "Actors/BrechePlayer.h"
 #include "Actors/BrecheBot.h"
 #include "Actors/BrecheDoor.h"
@@ -12,6 +15,7 @@
 #include "Camera/CameraComponent.h"
 #include "GameFramework/HUD.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
@@ -702,6 +706,31 @@ void UBrecheTest::TickMenus()
 		Report(TEXT("menu_round"), G->Player && G->Phase == EBrechePhase::Prep && !M->IsShown(),
 			FString::Printf(TEXT("player %d, phase %d, menu shown %d"), G->Player != nullptr, int32(G->Phase), M->IsShown()));
 		Shot(TEXT("menu_hud"), true);
+		{
+			ABrechePlayer* P = G->Player;
+			APlayerController* PC = P ? Cast<APlayerController>(P->GetController()) : nullptr;
+			bool bAxisGain = PC && PC->PlayerInput;
+			for (const FKey& Key : {EKeys::MouseX, EKeys::MouseY, EKeys::Mouse2D})
+			{
+				FInputAxisProperties Axis;
+				bAxisGain = bAxisGain && PC->PlayerInput->GetAxisProperties(Key, Axis)
+					&& FMath::IsNearlyEqual(Axis.Sensitivity, 1.f) && FMath::IsNearlyZero(Axis.DeadZone);
+			}
+			bool bTurnGain = false;
+			if (PC)
+			{
+				UBrecheSettings* Settings = GetMutableDefault<UBrecheSettings>();
+				const float PriorSensitivity = Settings->MouseSensitivity;
+				const FRotator PriorRotation = PC->GetControlRotation();
+				Settings->MouseSensitivity = BrecheMouseLook::MaxSensitivity;
+				P->Look(FInputActionValue(FVector2D(100.f, 0.f)));
+				const float Turn = FRotator::NormalizeAxis(PC->GetControlRotation().Yaw - PriorRotation.Yaw);
+				bTurnGain = FMath::IsNearlyEqual(Turn, 100.f * BrecheMouseLook::HipDegreesPerCount(BrecheMouseLook::MaxSensitivity), 0.01f);
+				Settings->MouseSensitivity = PriorSensitivity;
+				PC->SetControlRotation(PriorRotation);
+			}
+			Report(TEXT("menu_mouse"), bAxisGain && bTurnGain, FString::Printf(TEXT("raw axes=%d maximum gain=%d"), bAxisGain, bTurnGain));
+		}
 		Step = 105;
 		break;
 	case 105:
@@ -716,6 +745,34 @@ void UBrecheTest::TickMenus()
 	case 106:
 		G->TogglePause();  // what Échap does while paused
 		Report(TEXT("menu_resume"), !UGameplayStatics::IsGamePaused(G) && !M->IsShown(), FString::Printf(TEXT("paused %d, menu shown %d"), UGameplayStatics::IsGamePaused(G), M->IsShown()));
+		if (ABrechePlayer* P = G->Player)
+		{
+			P->Die(nullptr, false);
+			const TArray<ABrecheCombatant*> Mates = G->AliveOf(P->Side);
+			const bool bStartsAtFirst = Mates.Num() >= 2 && P->GetSpectateTarget() == Mates[0];
+			P->CycleSpectateTarget(-1);
+			const bool bWrapsBack = Mates.Num() >= 2 && P->GetSpectateTarget() == Mates.Last();
+			P->CycleSpectateTarget(1);
+			const bool bWrapsForward = bStartsAtFirst && P->GetSpectateTarget() == Mates[0];
+			if (bWrapsForward)
+			{
+				Mates[0]->Die(nullptr, false);
+				P->UpdateSpectatorView();
+			}
+			const bool bSwitchesOnDeath = bWrapsForward && P->GetSpectateTarget() == Mates[1];
+			const bool bArmsHidden = !P->Arms->IsVisible() && !P->ArmsGun->IsVisible();
+			Report(TEXT("menu_spectate"), bStartsAtFirst && bWrapsBack && bWrapsForward && bSwitchesOnDeath && bArmsHidden,
+				FString::Printf(TEXT("start=%d back=%d forward=%d switch=%d arms=%d"),
+					bStartsAtFirst, bWrapsBack, bWrapsForward, bSwitchesOnDeath, bArmsHidden));
+		}
+		else
+		{
+			Report(TEXT("menu_spectate"), false, TEXT("no player"));
+		}
+		Shot(TEXT("menu_spectate"), true);
+		Step = 206;
+		break;
+	case 206:
 		KillDefenders();
 		StepAt = GameTime + 8.f;
 		Step = 7;
@@ -733,6 +790,8 @@ void UBrecheTest::TickMenus()
 		Step = 8;
 		break;
 	case 8:
+		Report(TEXT("menu_spectate_reset"), G->Player && G->Player->bAlive && !G->Player->GetSpectateTarget()
+			&& G->Player->Arms->IsVisible() && G->Player->ArmsGun->IsVisible(), TEXT("new pawn in first person"));
 		KillDefenders();
 		StepAt = GameTime + 8.f;
 		Step = 9;

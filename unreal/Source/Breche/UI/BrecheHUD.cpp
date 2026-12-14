@@ -121,9 +121,16 @@ void ABrecheHUD::DrawHUD()
 	}
 	else if (G->Phase != EBrechePhase::RoundEnd && G->Phase != EBrechePhase::MatchEnd)
 	{
-		const FString Dead = TEXT("Éliminé");
-		GetTextSize(Dead, TW, TH, Font, 2.f);
-		DrawText(Dead, FLinearColor(1, 0.3f, 0.3f), C.X - TW * 0.5f, C.Y - 40.f, Font, 2.f);
+		if (P)
+		{
+			const ABrecheCombatant* Target = P->GetSpectateTarget();
+			const FString Status = Target ? TEXT("Spectateur : ") + Target->DisplayName : TEXT("Éliminé");
+			const FString Hint = Target ? TEXT("Clic gauche : suivant   ·   Clic droit : précédent") : TEXT("Aucun coéquipier en vie");
+			GetTextSize(Status, TW, TH, Font, 1.3f);
+			DrawText(Status, White, C.X - TW * 0.5f, H - 92.f, Font, 1.3f);
+			GetTextSize(Hint, TW, TH, Font);
+			DrawText(Hint, White, C.X - TW * 0.5f, H - 58.f, Font);
+		}
 	}
 	if (G->Phase == EBrechePhase::RoundEnd || G->Phase == EBrechePhase::MatchEnd)
 	{

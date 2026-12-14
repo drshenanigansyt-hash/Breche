@@ -1,15 +1,14 @@
 extends Node
-## Dumps the Pavillon exactly as Godot builds it, for unreal/Tools/build_showcase.py:
-## - build/ue_src/pavillon/shell.glb: every procedural mesh (walls, floors, roofs, trims, stairs, fences...),
-##   one material per Godot material, named M<n>;
-## - build/ue_src/pavillon/tuft.glb: the grass tuft mesh;
-## - build/ue_src/pavillon/pavillon.json: material parameters, placed models (glb / gltf with their
-##   transform), doors, lights, decals and grass instances.
-## Read-only for the game: nothing under scripts/ or assets/ is changed.
-##	Godot_v4.7.2-stable_win64_console.exe --headless --path . res://unreal/Tools/godot/dump_pavillon.tscn
+## Export one Godot map for the Unreal tools. The original Pavillon entry point
+## remains valid; pass a map ID after Godot's -- separator to export another map.
+## godot --headless --path . res://unreal/Tools/godot/dump_pavillon.tscn -- --map=riviera
+## Output: build/ue_src/<id>/<id>.json, shell.glb, and any multimesh GLBs.
 
-const OUT := "res://build/ue_src/pavillon/"
+const MAP_IDS := ["pavillon", "riviera", "depot", "meridien", "canopee"]
+const MAP_NAMES := ["Pavillon", "Riviera", "Dépôt", "Méridien", "Canopée"]
 
+var out_dir := ""
+var export_failed := false
 var house: House
 var shell := Node3D.new()
 var keys := {}
@@ -19,23 +18,115 @@ var data := {"materials": {}, "models": [], "doors": [], "walls": [], "lights": 
 
 
 func _ready() -> void:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
-	seed(7)  # the doors left open, as in a match with the same seed
+	var args := OS.get_cmdline_user_args()
+	var map_id: String = MAP_IDS[0]
+	if not args.is_empty():
+		if args.size() != 1 or not args[0].begins_with("--map="):
+			_abort("Use -- --map=<%s>" % "|".join(MAP_IDS))
+			return
+		map_id = args[0].trim_prefix("--map=").to_lower()
+	var index: int = MAP_IDS.find(map_id)
+	if index < 0:
+		_abort("Unknown map: %s. Choose %s." % [map_id, ", ".join(MAP_IDS)])
+		return
+	seed(7)
 	house = House.new()
+	if index > 0 and not house.has_method("configure"):
+		house.free()
+		_abort("The Godot source in this checkout only has Pavillon. Use the original map scripts for %s." % MAP_NAMES[index])
+		return
+	out_dir = "res://build/ue_src/%s/" % map_id
+	var dir_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
+	if dir_error != OK:
+		house.free()
+		_abort("Cannot create %s (error %d)" % [out_dir, dir_error])
+		return
+	# A complete JSON file is the readiness marker for this set of GLBs.
+	var manifest := out_dir + map_id + ".json"
+	if FileAccess.file_exists(manifest):
+		var remove_error := DirAccess.remove_absolute(ProjectSettings.globalize_path(manifest))
+		if remove_error != OK:
+			house.free()
+			_abort("Cannot replace %s (error %d)" % [manifest, remove_error])
+			return
+	if index > 0:
+		house.call("configure", index)
 	add_child(house)
 	house.build()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	shell.name = "Pavillon"
+	data.layout = _layout(map_id, index)
+	shell.name = MAP_NAMES[index]
 	_walk(house)
-	_write_glb(shell, OUT + "shell.glb")
-	var f := FileAccess.open(OUT + "pavillon.json", FileAccess.WRITE)
+	if shell.get_child_count() == 0 or data.walls.is_empty() or data.layout.rooms.is_empty() or data.layout.sites.is_empty():
+		_abort("Incomplete map export: %s" % map_id)
+		return
+	_write_glb(shell, out_dir + "shell.glb")
+	if export_failed:
+		_abort("One or more GLBs failed to export: %s" % map_id)
+		return
+	var f := FileAccess.open(manifest + ".tmp", FileAccess.WRITE)
+	if not f:
+		_abort("Cannot write %s (error %d)" % [manifest, FileAccess.get_open_error()])
+		return
 	f.store_string(JSON.stringify(data, "\t"))
+	f.flush()
+	var write_error := f.get_error()
 	f.close()
-	print("DUMP walls=%d meshes=%d materials=%d models=%d doors=%d lights=%d decals=%d multimesh=%d" % [
+	if write_error != OK:
+		_abort("Cannot finish writing %s (error %d)" % [manifest, write_error])
+		return
+	var rename_error := DirAccess.rename_absolute(ProjectSettings.globalize_path(manifest + ".tmp"), ProjectSettings.globalize_path(manifest))
+	if rename_error != OK:
+		_abort("Cannot publish %s (error %d)" % [manifest, rename_error])
+		return
+	print("DUMP walls=%d meshes=%d materials=%d models=%d doors=%d lights=%d decals=%d multimesh=%d map=%s" % [
 		data.walls.size(), shell.get_child_count(), keys.size(), data.models.size(), data.doors.size(), data.lights.size(),
-		data.decals.size(), data.multimesh.size()])
+		data.decals.size(), data.multimesh.size(), map_id])
+	shell.free()
 	get_tree().quit()
+
+
+func _abort(message: String) -> void:
+	push_error(message)
+	shell.free()
+	get_tree().quit(1)
+
+
+func _rect(r: Rect2) -> Array:
+	return [r.position.x, r.position.y, r.size.x, r.size.y]
+
+
+func _layout(map_id: String, index: int) -> Dictionary:
+	# The public Pavillon-only revision stores these definitions as constants.
+	# The newer Godot source writes the selected map's data to instance properties.
+	var room_defs: Dictionary = house.get("room_defs") if "room_defs" in house else House.ROOMS
+	var start_defs: Dictionary = house.get("attack_spawns") if "attack_spawns" in house else House.ATTACK_SPAWNS
+	var site_defs: Array = house.get("sites") if "sites" in house else House.SITES
+	var camera_defs: Array = house.get("camera_defs") if "camera_defs" in house else House.CAMERAS
+	var bounds: Rect2 = house.get("play_bounds") if "play_bounds" in house else House.BOUNDS
+	var floor_y: Array = House.FLOOR_Y.duplicate()
+	var rooms := []
+	var starts := []
+	var sites := []
+	var cameras := []
+	var voids := []
+	for name in room_defs:
+		var r: Array = room_defs[name]
+		rooms.append({"name": name, "floor": int(r[0]), "rect": _rect(r[1]), "surface": str(r[2])})
+	for name in start_defs:
+		var start: Dictionary = start_defs[name]
+		starts.append({"name": name, "pos": _value(start.pos), "look": _value(start.look)})
+	for site in site_defs:
+		sites.append({"name": site.name, "a": site.a, "b": site.b, "a_pos": _value(site.a_pos), "b_pos": _value(site.b_pos)})
+	for camera in camera_defs:
+		cameras.append({"name": camera.name, "pos": _value(camera.pos), "look": _value(camera.look)})
+	if "voids" in house:
+		for cut in house.get("voids"):
+			voids.append(_rect(cut))
+	return {"version": 1, "id": map_id, "name": MAP_NAMES[index], "index": index,
+		"bounds": _rect(bounds), "floor_y": floor_y, "wall_height": House.WALL_H,
+		"rooms": rooms, "attack_spawns": starts, "sites": sites, "cameras": cameras, "upper_floor_voids": voids}
 
 
 func _xf(t: Transform3D) -> Array:
@@ -153,6 +244,8 @@ func _walk(n: Node) -> void:
 		var tints := []
 		for c in n.find_children("*", "MeshInstance3D", true, false):
 			var mi := c as MeshInstance3D
+			if not mi.mesh:
+				continue
 			for i in mi.mesh.get_surface_count():
 				var o := mi.get_surface_override_material(i)
 				if o == null:
@@ -170,6 +263,8 @@ func _walk(n: Node) -> void:
 	elif n is MultiMeshInstance3D:
 		var mmi := n as MultiMeshInstance3D
 		var mm := mmi.multimesh
+		if not mm or not mm.mesh:
+			return
 		# Patches share one mesh: one glb per mesh.
 		if not mm_files.has(mm.mesh):
 			mm_files[mm.mesh] = "mm%d" % mm_files.size()
@@ -178,7 +273,8 @@ func _walk(n: Node) -> void:
 			holder.material_override = mmi.material_override
 			var wrap := Node3D.new()
 			wrap.add_child(holder)
-			_write_glb(wrap, OUT + mm_files[mm.mesh] + ".glb")
+			_write_glb(wrap, out_dir + mm_files[mm.mesh] + ".glb")
+			wrap.free()
 		var name: String = mm_files[mm.mesh]
 		var xfs := []
 		for i in mm.instance_count:
@@ -215,4 +311,5 @@ func _write_glb(root: Node, path: String) -> void:
 	if err == OK:
 		err = doc.write_to_filesystem(st, ProjectSettings.globalize_path(path))
 	if err != OK:
+		export_failed = true
 		push_error("glTF export failed: %s (%d)" % [path, err])

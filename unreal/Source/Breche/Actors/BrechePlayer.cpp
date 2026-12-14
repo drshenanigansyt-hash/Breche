@@ -4,11 +4,13 @@
 #include "Core/BrecheAssets.h"
 #include "Core/BrecheGameMode.h"
 #include "Core/BrecheSettings.h"
+#include "Core/BrecheMouseLook.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerInput.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
@@ -17,6 +19,8 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "CollisionShape.h"
 
 ABrechePlayer::ABrechePlayer()
 {
@@ -180,7 +184,15 @@ void ABrechePlayer::SetupPlayerInputComponent(UInputComponent* Input)
 	Hold("LeanLeft", &bLeanLeft);
 	Hold("Interact", &bInteractHeld);
 	Hold("LeanRight", &bLeanRight);
-	In->BindActionValueLambda(A("Fire"), T::Started, [this](const FInputActionValue&) { TryFire(); });
+	In->BindActionValueLambda(A("Fire"), T::Started, [this](const FInputActionValue&)
+	{
+		if (bAlive) TryFire();
+		else CycleSpectateTarget(1);
+	});
+	In->BindActionValueLambda(A("Aim"), T::Started, [this](const FInputActionValue&)
+	{
+		if (!bAlive) CycleSpectateTarget(-1);
+	});
 	In->BindAction(A("Reload"), T::Started, this, &ABrechePlayer::Reload);
 	In->BindAction(A("Crouch"), T::Started, this, &ABrechePlayer::ToggleCrouch);
 	In->BindAction(A("Interact"), T::Started, this, &ABrechePlayer::Interact);
@@ -209,6 +221,19 @@ void ABrechePlayer::PawnClientRestart()
 	BuildInput();
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
+		// MouseLook applies its own gain to relative movement. Do not multiply by
+		// inherited legacy MouseX/MouseY settings or dead-zone the combined axis.
+		if (UPlayerInput* PlayerInput = PC->PlayerInput)
+		{
+			FInputAxisProperties Raw;
+			Raw.DeadZone = 0.f;
+			Raw.Exponent = 1.f;
+			Raw.Sensitivity = 1.f;
+			Raw.bInvert = false;
+			PlayerInput->SetAxisProperties(EKeys::MouseX, Raw);
+			PlayerInput->SetAxisProperties(EKeys::MouseY, Raw);
+			PlayerInput->SetAxisProperties(EKeys::Mouse2D, Raw);
+		}
 		if (auto* Sub = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
 		{
 			Sub->ClearAllMappings();
@@ -226,16 +251,15 @@ void ABrechePlayer::Move(const FInputActionValue& V)
 
 void ABrechePlayer::Look(const FInputActionValue& V)
 {
+	const float Sensitivity = BrecheMouseLook::ClampSensitivity(UBrecheSettings::Get()->MouseSensitivity);
+	FVector2D Rel = V.Get<FVector2D>() * BrecheMouseLook::HipDegreesPerCount(Sensitivity);
 	if (!bAlive)
 	{
+		SpectateYaw = FRotator::NormalizeAxis(SpectateYaw + Rel.X);
 		return;
 	}
-	// Same feel as Godot: sensitivity * 0.01 radians per pixel; slower when aiming, by the zoom.
-	FVector2D Rel = V.Get<FVector2D>() * UBrecheSettings::Get()->MouseSensitivity * 0.01f * (180.f / UE_PI);
-	if (Ads > 0.5f)
-	{
-		Rel *= 0.7f / Weapon().Data->Zoom * 1.3f;
-	}
+	const float Zoom = Weapons.IsValidIndex(Current) ? Weapon().Data->Zoom : 1.f;
+	Rel *= BrecheMouseLook::AimMultiplier(Ads, Zoom);
 	if (AController* C = GetController())
 	{
 		FRotator R = C->GetControlRotation();
@@ -271,7 +295,12 @@ void ABrechePlayer::ToggleCrouch()
 void ABrechePlayer::Tick(float Dt)
 {
 	Super::Tick(Dt);
-	if (!Game || !bAlive)
+	if (!bAlive)
+	{
+		UpdateSpectatorView();
+		return;
+	}
+	if (!Game)
 	{
 		UpdateView(Dt);
 		return;
@@ -328,6 +357,12 @@ void ABrechePlayer::UpdateView(float Dt)
 	Shake = FMath::Vector2DInterpTo(Shake, FVector2D(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * Tremble, Dt, 14.f);
 	Camera->SetRelativeRotation(FRotator(Pitch + Shake.Y, Shake.X, Lean * 9.7f + FMath::Sin(Bob * 0.5f) * 0.23f * Walk));
 	AimPitch = Pitch;
+	UpdateCameraFov();
+	DamageFlash = FMath::Max(DamageFlash - Dt * 1.5f, 0.f);
+}
+
+void ABrechePlayer::UpdateCameraFov()
+{
 	// Vertical field of view as in Godot; Unreal's is horizontal.
 	float Aspect = 16.f / 9.f;
 	if (GEngine && GEngine->GameViewport)
@@ -345,7 +380,88 @@ void ABrechePlayer::UpdateView(float Dt)
 		VFov = FMath::Lerp(VFov, VFov / Weapon().Data->Zoom, Ads);
 	}
 	Camera->SetFieldOfView(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VFov) * 0.5f) * Aspect)));
-	DamageFlash = FMath::Max(DamageFlash - Dt * 1.5f, 0.f);
+}
+
+void ABrechePlayer::Die(ABrecheCombatant* Killer, bool bHeadshot)
+{
+	if (!bAlive)
+	{
+		return;
+	}
+	EliminatedView = Camera->GetComponentTransform();
+	Super::Die(Killer, bHeadshot);
+	ClearHeldInput();
+	Ads = 0.f;
+	// Hide both meshes; hiding only the arms' render state can leave the attached mesh visible.
+	Arms->SetVisibility(false, true);
+	ArmsGun->SetVisibility(false);
+	CycleSpectateTarget(1);
+	UpdateSpectatorView();
+}
+
+const ABrecheCombatant* ABrechePlayer::GetSpectateTarget() const
+{
+	const ABrecheCombatant* Target = SpectateTarget.Get();
+	return !bAlive && Target && Target != this && Target->bAlive && Target->Side == Side ? Target : nullptr;
+}
+
+void ABrechePlayer::CycleSpectateTarget(int32 Direction)
+{
+	if (bAlive || !Game)
+	{
+		return;
+	}
+	const TArray<ABrecheCombatant*> Teammates = Game->AliveOf(Side);
+	const int32 Count = Teammates.Num();
+	if (Count == 0)
+	{
+		SpectateTarget.Reset();
+		return;
+	}
+	const int32 CurrentIndex = Teammates.IndexOfByKey(SpectateTarget.Get());
+	const int32 Step = Direction < 0 ? -1 : 1;
+	const int32 NextIndex = CurrentIndex == INDEX_NONE
+		? (Step > 0 ? 0 : Count - 1)
+		: (CurrentIndex + Step + Count) % Count;
+	SpectateTarget = Teammates[NextIndex];
+}
+
+void ABrechePlayer::UpdateSpectatorView()
+{
+	if (!GetSpectateTarget())
+	{
+		CycleSpectateTarget(1);
+	}
+	UpdateCameraFov();
+	const ABrecheCombatant* Target = GetSpectateTarget();
+	if (!Target)
+	{
+		// No free-roaming view: stay at the elimination view until the new pawn spawns.
+		Camera->SetWorldTransform(EliminatedView);
+		return;
+	}
+	const float HalfHeight = Target->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector Focus = Target->GetActorLocation() + FVector(0, 0, Target->EyeHeight() - HalfHeight);
+	const FRotator Orbit(0, Target->GetActorRotation().Yaw + SpectateYaw, 0);
+	const FVector Desired = Focus - Orbit.Vector() * 260.f + FVector(0, 0, 50.f);
+	FVector Eye = Desired;
+	FHitResult Hit;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(BrecheSpectatorCamera), true, this);
+	for (const ABrecheCombatant* C : Game->Combatants)
+	{
+		if (IsValid(C))
+		{
+			Query.AddIgnoredActor(C);
+		}
+	}
+	if (GetWorld()->SweepSingleByChannel(Hit, Focus, Desired, FQuat::Identity, ECC_Camera,
+		FCollisionShape::MakeSphere(12.f), Query))
+	{
+		// Keep the sphere on the teammate's side of the obstruction, even in a tight corner.
+		Eye = Focus + (Desired - Focus) * FMath::Max(0.f, Hit.Time - 0.02f);
+	}
+	const FVector View = Focus - Eye;
+	Camera->SetWorldLocationAndRotation(Eye, View.IsNearlyZero() ? Orbit : View.Rotation());
 }
 
 float ABrechePlayer::CloseToWall() const

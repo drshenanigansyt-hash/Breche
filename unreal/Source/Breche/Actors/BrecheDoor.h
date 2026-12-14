@@ -6,6 +6,7 @@
 #include "BrecheDoor.generated.h"
 
 class UStaticMeshComponent;
+class UBoxComponent;
 class USceneComponent;
 
 /**
@@ -21,7 +22,7 @@ class BRECHE_API ABrecheDoor : public AActor, public IBrecheBulletTarget
 public:
 	ABrecheDoor();
 
-	static constexpr float OpenAngle = 95.f;
+	static constexpr float OpenAngle = 90.f;
 	static constexpr float SwingTime = 0.45f;
 
 	/** Doorway size in cm, set in the level. */
@@ -67,7 +68,11 @@ protected:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> LeafMesh;
 
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UBoxComponent> SlabCollision;
+
 private:
+	void FitLeaf();
 	void SetAngle(float A);
 	bool bOpen = false;
 	bool bBroken = false;

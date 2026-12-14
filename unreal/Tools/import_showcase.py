@@ -1,18 +1,11 @@
-"""Imports what the Pavillon showcase needs (Unreal editor Python, after the Godot dump):
+"""Import Pavillon's showcase inputs or a new map's raw geometry (Unreal Python).
 
-	Godot_..._console.exe --headless --path . res://unreal/Tools/godot/dump_pavillon.tscn
-	UnrealEditor-Cmd.exe unreal/Breche.uproject -run=pythonscript -script=unreal/Tools/import_showcase.py ...
-
-- build/ue_src/pavillon/shell.glb -> /Game/Breche/Pavillon/SM_PavillonShell (walls, floors, roofs, trims,
-  stairs, fences as Godot builds them; one material slot per Godot material, M<n>), Nanite, collision
-  from the triangles;
-- build/ue_src/pavillon/mm0.glb -> /Game/Breche/Pavillon/SM_GrassTuft;
-- every model the dump places (assets/breche/*.glb, assets/polyhaven/models/*/*.gltf) ->
-  /Game/Breche/Decor/<id>/SM_<id>, Nanite, box collision;
-- the Poly Haven texture sets the materials use -> /Game/Breche/Textures/<set>/T_<set>_<diff|nor|arm>.
+With BRECHE_MAP unset this is the normal Pavillon importer. Set BRECHE_MAP to
+riviera, depot, meridien or canopee to import only the validated shell and
+multimeshes into /Game/Breche/MapSources/<id>. That pass does not create a
+playable level or modify shared Pavillon geometry, textures, or decor.
 """
 import builtins
-import json
 import os
 import sys
 from pathlib import Path
@@ -22,9 +15,10 @@ import unreal
 sys.path.append(str(Path(__file__).resolve().parent))
 builtins.BRECHE_LIB = True
 import import_assets as ia  # noqa: E402
+from map_export import read_export  # noqa: E402
 
 ROOT = ia.ROOT
-DUMP = ROOT / "build" / "ue_src" / "pavillon"
+EXPORTS = ROOT / "build" / "ue_src"
 BASE = ia.BASE
 assets = ia.assets
 
@@ -51,28 +45,28 @@ def model_jobs(dump):
 	return jobs
 
 
-def shell_job():
-	dest = f"{BASE}/Pavillon/Shell"
+def shell_job(folder, package, asset_name):
+	dest = f"{package}/Shell"
 
 	def post():
-		mesh = ia.static_mesh(dest, "SM_PavillonShell")
+		mesh = ia.static_mesh(dest, asset_name)
 		body = mesh.get_editor_property("body_setup")
 		body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
 		slots = mesh.get_editor_property("static_materials")
 		ia.log(f"shell bounds {ia.bounds_text(mesh)}, {len(slots)} slots")
 		ia.save_folder(dest)
-	return dest, ia.gltf_task(DUMP / "shell.glb", dest, ia.pipeline(materials=False, collision=None, nanite=False)), post
+	return dest, ia.gltf_task(folder / "shell.glb", dest, ia.pipeline(materials=False, collision=None, nanite=False)), post
 
 
-def tuft_jobs(dump):
+def tuft_jobs(folder, package, dump):
 	jobs = []
 	for name in sorted({m["name"] for m in dump["multimesh"]}):
-		dest = f"{BASE}/Pavillon/Grass_{name}"
+		dest = f"{package}/Grass_{name}"
 
 		def post(dest=dest, name=name):
 			mesh = ia.static_mesh(dest, f"SM_Grass_{name}")
 			ia.save_folder(dest)
-		jobs.append((dest, ia.gltf_task(DUMP / f"{name}.glb", dest, ia.pipeline(materials=False, collision=None)), post))
+		jobs.append((dest, ia.gltf_task(folder / f"{name}.glb", dest, ia.pipeline(materials=False, collision=None)), post))
 	return jobs
 
 
@@ -117,22 +111,30 @@ def textures_job(sets):
 
 
 def main():
-	dump = json.loads((DUMP / "pavillon.json").read_text(encoding="utf-8"))
-	jobs = [shell_job()] + tuft_jobs(dump) + model_jobs(dump) + [textures_job(texture_sets(dump))]
-	only = os.environ.get("BRECHE_ONLY")  # "shell": only the Godot shell, after a new dump
+	map_id = os.environ.get("BRECHE_MAP", "pavillon").strip().lower()
+	folder, dump = read_export(EXPORTS, map_id, allow_legacy_pavillon=True)
+	legacy = map_id == "pavillon"
+	package = f"{BASE}/Pavillon" if legacy else f"{BASE}/MapSources/{map_id}"
+	shell_name = "SM_PavillonShell" if legacy else "SM_shell"
+	jobs = [shell_job(folder, package, shell_name)] + tuft_jobs(folder, package, dump)
+	only = os.environ.get("BRECHE_ONLY")
 	if only == "shell":
 		jobs = jobs[:1]
-	for dest, _, _ in jobs:
-		if dest.endswith("/Textures"):
-			continue
-		ia.clear(dest)
+	elif legacy:
+		jobs += model_jobs(dump) + [textures_job(texture_sets(dump))]
+	if legacy:
+		for dest, _, _ in jobs:
+			if not dest.endswith("/Textures"):
+				ia.clear(dest)
+	# Interchange requires one batch. Never clear a map-source folder on reimport.
 	tasks = []
 	for _, task, _ in jobs:
 		tasks += task if isinstance(task, list) else [task]
 	ia.run_tasks(tasks)
 	for _, _, post in jobs:
 		post()
-	ia.log("showcase import done")
+	ia.log(f"showcase import done: {map_id}{'' if legacy else ' (raw geometry only)'}")
 
 
-main()
+if __name__ == "__main__":
+	main()

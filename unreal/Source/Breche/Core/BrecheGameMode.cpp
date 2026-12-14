@@ -10,6 +10,7 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
+#include "NavigationSystem.h"
 #include "Map/BrecheWall.h"
 #include "UI/BrecheMenus.h"
 #include "Camera/CameraActor.h"
@@ -29,6 +30,16 @@ APawn* ABrecheGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlaye
 void ABrecheGameMode::BeginPlay()
 {
 	Super::BeginPlay();
+	// The navmesh saved in the map can be partial (saved while the editor was still building it):
+	// dynamic generation then only rebuilds the areas that change, and the outdoor tiles stay empty,
+	// leaving the attackers' spawns off the navmesh. Rebuild it all once the level is loaded.
+	if (UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+	{
+		if (ANavigationData* Data = Nav->GetDefaultNavDataInstance())
+		{
+			Data->RebuildAll();
+		}
+	}
 	const TCHAR* Cmd = FCommandLine::Get();
 	const bool bAuto = FParse::Param(Cmd, TEXT("BrecheShowcase")) || (FParse::Param(Cmd, TEXT("BrecheTest")) && !FParse::Param(Cmd, TEXT("BrecheMenus")));
 	FBrecheMenus::LoadOptions(GetWorld());

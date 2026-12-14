@@ -6,6 +6,9 @@
 #include "Sound/SoundAttenuation.h"
 #include "Components/DecalComponent.h"
 #include "Components/AudioComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/PointLight.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -51,6 +54,33 @@ void BrecheAssets::Play2D(const UObject* WorldContext, FName Id, float VolumeDb,
 
 void BrecheAssets::Effect(const UObject* WorldContext, FName Id, const FVector& At, const FRotator& Rot, float Scale)
 {
+	const FString EffectName = Id.ToString();
+	if (EffectName.StartsWith(TEXT("muzzle_")))
+	{
+		// The same stock white Niagara burst was assigned to every muzzle. A tiny,
+		// short-lived warm light keeps the flash local and casts no extra shadows.
+		if (UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+			World && World->GetNetMode() != NM_DedicatedServer)
+		{
+			if (APointLight* Flash = World->SpawnActor<APointLight>(At, FRotator::ZeroRotator))
+			{
+				UPointLightComponent* Light = CastChecked<UPointLightComponent>(Flash->GetLightComponent());
+				Light->SetMobility(EComponentMobility::Movable);
+				Light->SetCastShadows(false);
+				Light->SetAttenuationRadius(135.f);
+				Light->SetLightColor(FLinearColor(1.f, 0.53f, 0.22f));
+				Light->SetIntensity(22.f);
+				Flash->SetLifeSpan(0.045f);
+			}
+		}
+		return;
+	}
+	// The imported Niagara placeholders are the same white blast on every surface.
+	// Keep the material-specific marks and sounds until there are authored particles.
+	if (EffectName.StartsWith(TEXT("impact_")) || Id == FName(TEXT("blood")))
+	{
+		return;
+	}
 	if (UNiagaraSystem* Fx = Find(UBrecheSettings::Get()->Effects, Id))
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(WorldContext, Fx, At, Rot, FVector(Scale));

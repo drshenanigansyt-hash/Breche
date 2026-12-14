@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WALL_MATERIAL_ONLY = os.environ.get("BRECHE_ONLY") == "wall_material"
 ROOM_ACOUSTICS_ONLY = os.environ.get("BRECHE_ONLY") == "room_acoustics"
 RUBBLE_MATERIAL_ONLY = os.environ.get("BRECHE_ONLY") == "rubble_material"
-DUMP = {} if WALL_MATERIAL_ONLY or ROOM_ACOUSTICS_ONLY or RUBBLE_MATERIAL_ONLY else json.loads((ROOT / "build" / "ue_src" / "pavillon" / "pavillon.json").read_text(encoding="utf-8"))
+DUMP = {}  # Only the legacy entry point reads Pavillon's manifest.
 BASE = "/Game/Breche"
 MAT = f"{BASE}/Materials/Pavillon"
 assets = unreal.EditorAssetLibrary
@@ -481,10 +481,11 @@ def res_texture(res, fallback="plastered_wall_04", kind=None):
 	return assets.load_asset(tex_path(set_name, kind))
 
 
-def instance(key, parent):
-	path = f"{MAT}/MI_Pav_{key}"
+def instance(key, parent, folder=MAT, prefix="MI_Pav"):
+	name = f"{prefix}_{key}"
+	path = f"{folder}/{name}"
 	mi = assets.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset(
-		f"MI_Pav_{key}", MAT, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+		name, folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
 	mi.set_editor_property("parent", parent)
 	return mi
 
@@ -502,13 +503,13 @@ def set_vector(mi, name, color):
 	mel.set_material_instance_vector_parameter_value(mi, name, color)
 
 
-def wall_instance(key, p, parent):
-	mi = instance(key, parent)
+def wall_instance(key, p, parent, make_instance=instance, texture=res_texture):
+	mi = make_instance(key, parent)
 	for side in ("a", "b"):
 		S = side.upper()
-		set_tex(mi, f"Tex{S}", res_texture(p.get(f"albedo_{side}")))
-		set_tex(mi, f"Nor{S}", res_texture(p.get(f"normal_{side}")))
-		set_tex(mi, f"Arm{S}", res_texture(p.get(f"arm_{side}")))
+		set_tex(mi, f"Tex{S}", texture(p.get(f"albedo_{side}")))
+		set_tex(mi, f"Nor{S}", texture(p.get(f"normal_{side}")))
+		set_tex(mi, f"Arm{S}", texture(p.get(f"arm_{side}")))
 		set_vector(mi, f"Tint{S}", lin(p.get(f"tint_{side}")))
 		set_vector(mi, f"TileTint{S}", lin(p.get(f"tile_tint_{side}"), (0.86, 0.86, 0.86)))
 		set_scalar(mi, f"Scale{S}", p.get(f"scale_{side}"), 0.5)
@@ -520,13 +521,13 @@ def wall_instance(key, p, parent):
 	return mi
 
 
-def slab_instance(key, p, parent):
-	mi = instance(key, parent)
+def slab_instance(key, p, parent, make_instance=instance, texture=res_texture):
+	mi = make_instance(key, parent)
 	for side in ("top", "bottom"):
 		S = side.capitalize()
-		set_tex(mi, f"Tex{S}", res_texture(p.get(f"albedo_{side}")))
-		set_tex(mi, f"Nor{S}", res_texture(p.get(f"normal_{side}")))
-		set_tex(mi, f"Arm{S}", res_texture(p.get(f"arm_{side}")))
+		set_tex(mi, f"Tex{S}", texture(p.get(f"albedo_{side}")))
+		set_tex(mi, f"Nor{S}", texture(p.get(f"normal_{side}")))
+		set_tex(mi, f"Arm{S}", texture(p.get(f"arm_{side}")))
 	set_vector(mi, "TintTop", lin(p.get("tint_top")))
 	set_scalar(mi, "ScaleTop", p.get("scale_top"), 0.5)
 	set_scalar(mi, "ScaleBottom", p.get("scale_bottom"), 0.4)
@@ -535,14 +536,14 @@ def slab_instance(key, p, parent):
 	return mi
 
 
-def std_instance(key, p, parent):
-	mi = instance(key, parent)
+def std_instance(key, p, parent, make_instance=instance, texture=res_texture):
+	mi = make_instance(key, parent)
 	tex = p.get("albedo_texture")
 	use = isinstance(tex, str) and "/polyhaven/textures/" in tex
 	if use:
-		set_tex(mi, "Tex", res_texture(tex))
-		set_tex(mi, "Nor", res_texture(tex, kind="nor"))
-		set_tex(mi, "Arm", res_texture(tex, kind="arm"))
+		set_tex(mi, "Tex", texture(tex))
+		set_tex(mi, "Nor", texture(tex, kind="nor"))
+		set_tex(mi, "Arm", texture(tex, kind="arm"))
 	set_scalar(mi, "UseTex", 1.0 if use else 0.0, 0)
 	set_vector(mi, "Color", lin(p.get("albedo_color"), (0.5, 0.5, 0.5)))
 	set_scalar(mi, "Roughness", p.get("roughness"), 0.8)
@@ -634,6 +635,7 @@ def place_doors():
 		a.set_editor_property("width", d["width"] * 100.0)
 		a.set_editor_property("height", d["height"] * 100.0)
 		a.set_editor_property("start_open", bool(d["open"]))
+		a.set_editor_property("swing", -1.0 if float(d.get("swing", 1.0)) < 0.0 else 1.0)
 	log(f"doors {len(DUMP['doors'])}")
 
 
@@ -643,11 +645,12 @@ def box2d(r):
 	return b
 
 
-def place_walls(mis):
+def place_walls(mis, dump=None):
 	"""Destructible walls and hatches (ABrecheWall): cells, openings and material as Godot's Destructible."""
 	wall_cls = unreal.load_class(None, "/Script/Breche.BrecheWall")
 	kinds = [unreal.BrecheWallKind.WALL, unreal.BrecheWallKind.EXTERIOR, unreal.BrecheWallKind.FLOOR, unreal.BrecheWallKind.BARRICADE]
-	for i, w in enumerate(DUMP["walls"]):
+	walls = (DUMP if dump is None else dump)["walls"]
+	for i, w in enumerate(walls):
 		xf = ue_transform(w["xf"])
 		a = actors.spawn_actor_from_class(wall_cls, xf.translation, xf.rotation.rotator())
 		a.set_actor_label(f"Mur_{i}_{w['name']}")
@@ -659,12 +662,12 @@ def place_walls(mis):
 		a.set_editor_property("reinforceable", bool(w["reinforceable"]))
 		a.set_editor_property("material", mis[w["material"]])
 		a.set_editor_property("openings", [box2d(r) for r in w["openings"]])
-	log(f"walls {len(DUMP['walls'])}")
+	log(f"walls {len(walls)}")
 
 
-def place_lights():
+def place_lights(dump=None):
 	rooms = 0
-	for i, l in enumerate(DUMP["lights"]):
+	for i, l in enumerate((DUMP if dump is None else dump)["lights"]):
 		rows, loc = axes(l["xf"])
 		forward = norm(tuple(-c for c in rows[1]))[0]  # Godot lights shine along -Z: the Unreal Y row
 		rot = unreal.MathLibrary.make_rot_from_x(unreal.Vector(*forward))
@@ -698,9 +701,10 @@ def place_lights():
 	log(f"room lights {rooms}")
 
 
-def place_decals():
+def place_decals(dump=None):
 	grime = assets.load_asset(f"{MAT}/M_PavGrime")
-	for i, d in enumerate(DUMP["decals"]):
+	decals = (DUMP if dump is None else dump)["decals"]
+	for i, d in enumerate(decals):
 		rows, loc = axes(d["xf"])
 		units, scales = zip(*[norm(r) for r in rows])
 		# Godot decals project along their -Y (Unreal: Z row), Unreal decals along +X.
@@ -714,7 +718,7 @@ def place_decals():
 		c.set_editor_property("fade_screen_size", 0.002)
 		a.set_actor_label(f"Salete_{i}")
 		a.set_folder_path("Salete")
-	log(f"decals {len(DUMP['decals'])}")
+	log(f"decals {len(decals)}")
 
 
 def place_grass():
@@ -761,20 +765,21 @@ def glowing_fixtures():
 	unreal.log(f"BRECHE glowing materials {n}")
 
 
-def lighting():
-	sun_dump = next(l for l in DUMP["lights"] if l["type"] == "DirectionalLight3D")
+def lighting(dump=None, center=(1000, 700), preview=False):
+	sun_dump = next(l for l in (DUMP if dump is None else dump)["lights"] if l["type"] == "DirectionalLight3D")
 	rows, _ = axes(sun_dump["xf"])
 	forward = norm(tuple(-c for c in rows[1]))[0]
 	sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 3000), unreal.MathLibrary.make_rot_from_x(unreal.Vector(*forward)))
 	sun.set_actor_label("Soleil")
 	sc = sun.get_component_by_class(unreal.DirectionalLightComponent)
 	sc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-	sc.set_editor_property("intensity", 7.5)
-	sc.set_editor_property("light_color", unreal.Color(r=255, g=245, b=230, a=255))  # Godot sun (1.0, 0.96, 0.9)
+	sc.set_editor_property("intensity", 7.5 * (float(sun_dump["energy"]) / 1.14 if preview else 1.0))
+	rgb = dict(zip(("r", "g", "b"), (round(max(0, min(1, c)) * 255) for c in sun_dump["color"][:3]))) if preview else {"r": 255, "g": 245, "b": 230}
+	sc.set_editor_property("light_color", unreal.Color(**rgb, a=255))  # Godot sun (1.0, 0.96, 0.9)
 	sc.set_editor_property("light_source_angle", float(sun_dump.get("angular_distance", 1.2)))
 	sc.set_editor_property("volumetric_scattering_intensity", 1.4)
 	sc.set_editor_property("atmosphere_sun_light", False)
-	sky = actors.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(1000, 700, 800), unreal.Rotator())
+	sky = actors.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(*center, 800), unreal.Rotator())
 	sky.set_actor_label("Ciel")
 	kc = sky.get_component_by_class(unreal.SkyLightComponent)
 	kc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
@@ -782,14 +787,14 @@ def lighting():
 	kc.set_editor_property("cubemap", assets.load_asset(f"{BASE}/Environment/HDR_FarmlandOvercast"))
 	kc.set_editor_property("intensity", 1.25)
 	kc.set_editor_property("real_time_capture", False)
-	dome = mesh_actor(assets.load_asset("/Engine/BasicShapes/Sphere"), unreal.Transform(unreal.Vector(1000, 700, 0), unreal.Rotator(), unreal.Vector(3000, 3000, 3000)), "Ciel_HDRI", "Ciel")
+	dome = mesh_actor(assets.load_asset("/Engine/BasicShapes/Sphere"), unreal.Transform(unreal.Vector(*center, 0), unreal.Rotator(), unreal.Vector(3000, 3000, 3000)), "Ciel_HDRI", "Ciel")
 	dc = dome.static_mesh_component
 	dc.set_material(0, assets.load_asset(f"{BASE}/Materials/M_Sky"))
 	dc.set_collision_profile_name("NoCollision")
 	dc.set_editor_property("cast_shadow", False)
 	dc.set_editor_property("affect_distance_field_lighting", False)
 	dc.set_editor_property("visible_in_ray_tracing", False)
-	fog = actors.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(1000, 700, 0), unreal.Rotator())
+	fog = actors.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(*center, 0), unreal.Rotator())
 	fog.set_actor_label("Brume")
 	fc = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
 	# Fog stops at 200 m: the HDRI dome keeps its distant fields and trees, as in Godot.
@@ -800,7 +805,7 @@ def lighting():
 			fc.set_editor_property(k, v)
 		except Exception as e:
 			log(f"fog {k}: {e}")
-	pp = actors.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(1000, 700, 300), unreal.Rotator())
+	pp = actors.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(*center, 300), unreal.Rotator())
 	pp.set_actor_label("Post")
 	pp.set_editor_property("unbound", True)
 	s = pp.get_editor_property("settings")
@@ -825,6 +830,8 @@ def lighting():
 			("override_color_contrast", True), ("color_contrast", unreal.Vector4(1.06, 1.06, 1.06, 1.0)),
 			("override_ambient_occlusion_intensity", True), ("ambient_occlusion_intensity", 0.6),
 		):
+		if preview and "lumen_" in k:
+			continue  # Leave costly Lumen quality controls to project scalability.
 		try:
 			s.set_editor_property(k, v)
 		except Exception as e:
@@ -845,6 +852,7 @@ def prepare_rubble_material():
 
 
 def main():
+	global DUMP
 	if RUBBLE_MATERIAL_ONLY:
 		prepare_rubble_material()
 		log("rubble material ready without rebuilding the Pavillon map")
@@ -862,6 +870,7 @@ def main():
 			raise RuntimeError("save_current_level failed")
 		log(f"room acoustics saved ({count} volumes); map geometry unchanged")
 		return
+	DUMP = json.loads((ROOT / "build" / "ue_src" / "pavillon" / "pavillon.json").read_text(encoding="utf-8"))
 	parents = {"wall": build_wall(), "slab": build_slab(), "std": build_std()}
 	build_tuft()
 	build_grime()
@@ -890,4 +899,5 @@ def main():
 	log(f"showcase map saved {bm.MAP}, {len(actors.get_all_level_actors())} actors")
 
 
-main()
+if __name__ == "__main__":
+	main()

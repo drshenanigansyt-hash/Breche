@@ -55,7 +55,7 @@ class SmokeRunnerTest(unittest.TestCase):
         result = self.invoke("success")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"match : {len(REQUIRED['match'])}", result.stdout)
-        self.assertIn("menus : 9", result.stdout)
+        self.assertIn(f"menus : {len(REQUIRED['menus'])}", result.stdout)
 
     def test_rejects_bad_runs(self):
         for case, message in (

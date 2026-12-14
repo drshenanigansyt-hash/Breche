@@ -368,3 +368,9 @@ Retour de Claude :
 - Vérifié en rendu : nouvelle vue `wall_reinforced` dans le test de match (un mur renforcé par les bots, vu du côté des défenseurs) et `wall_breach` pour les gravats. Les 12 contrôles passent.
 - Reste : les gravats sont des cubes gris (matériau par défaut) ; leur donner la matière du mur. Les éclats physiques ne sont toujours pas portés.
 - Build empaquetée : `Dim` renommé `DimText` dans les menus (masquait une déclaration d'un en-tête du moteur, erreur C4459 en compilation de jeu).
+
+### Unreal : travail de l'agent Codex (spectateur, souris, préréglages, aperçu Riviera) et bots débloqués (Claude, 14/12/2026)
+
+- Codex, directement dans le dépôt : spectateur après la mort (clic gauche / droit pour changer de coéquipier), souris brute sans lissage ni accélération, préréglages graphiques (résolution 3D, Lumen matériel seulement en Ultra, `BrecheSceneLook` : lampes retouchées, poussière dans les faisceaux), collision des portes limitée au vantail, ouverture à 90°, chute plus calme des corps, flamme de bouche en petite lumière (impacts et sang désactivés en attendant de vrais effets), aperçu de Riviera (`BrechePreviewMode`, `MapSources/`, `Maps/Previews/`), scripts de réparation. Relu par Claude : rien à corriger.
+- Claude : les attaquants restaient à leur apparition. Le navmesh enregistré dans la carte ne couvrait que la maison (4 × 3 tuiles) et la génération dynamique ne reconstruit que les zones modifiées : `BeginPlay` du mode de jeu reconstruit tout. Les bots arrêtés par un combat ne repartaient jamais (but inchangé) et un but tombé dans un meuble échouait pour de bon : `IsStalled()` relance le déplacement, `Go()` projette le but sur le navmesh et oublie un but sans chemin.
+- Tests : match 14/14 (`bots_move` : 8 attaquants sur 12, deux fois de suite), menus 12/12.

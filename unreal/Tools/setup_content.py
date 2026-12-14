@@ -114,6 +114,22 @@ def tex_param(mat, name, default, x, y, sampler=None):
 	return t
 
 
+def neutral_linear_texture():
+	path = f"{MAT}/T_TintNeutralLinear"
+	if assets.does_asset_exist(path):
+		t = assets.load_asset(path)
+	else:
+		t = assets.duplicate_asset("/Engine/EngineResources/WhiteSquareTexture", path)
+	if not isinstance(t, unreal.Texture2D):
+		raise RuntimeError(f"Unable to create neutral packed texture: {path}")
+	if t.get_editor_property("srgb"):
+		t.set_editor_property("srgb", False)
+		if not assets.save_loaded_asset(t, False):
+			raise RuntimeError(f"Unable to save: {path}")
+	elif not assets.save_loaded_asset(t, True):
+		raise RuntimeError(f"Unable to save: {path}")
+	return path
+
 def master_tint():
 	"""Team colour over the baked maps: BaseColor = Color x greyscale albedo x Gain (Godot _tinted keeps a
 	neutral colour map under the tint, scaled so its mean comes out as the tint)."""
@@ -136,7 +152,7 @@ def master_tint():
 	mel.connect_material_property(mul2, "", unreal.MaterialProperty.MP_BASE_COLOR)
 	normal = tex_param(m, "NormalTexture", "/Engine/EngineMaterials/DefaultNormal", -800, 450, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
 	mel.connect_material_property(normal, "RGB", unreal.MaterialProperty.MP_NORMAL)
-	orm = tex_param(m, "MetallicRoughnessTexture", "/Engine/EngineResources/WhiteSquareTexture", -800, 750, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+	orm = tex_param(m, "MetallicRoughnessTexture", neutral_linear_texture(), -800, 750, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
 	rough = expr(m, unreal.MaterialExpressionScalarParameter, -500, 650)
 	rough.set_editor_property("parameter_name", "Roughness")
 	rough.set_editor_property("default_value", 0.85)
@@ -408,4 +424,5 @@ def main():
 	log("setup done")
 
 
-main()
+if __name__ == "__main__":
+	main()

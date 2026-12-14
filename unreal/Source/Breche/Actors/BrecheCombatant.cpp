@@ -10,6 +10,9 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/PhysicsAsset.h"
+#include "PhysicsEngine/SkeletalBodySetup.h"
 
 namespace
 {
@@ -276,7 +279,7 @@ TArray<FVector> ABrecheCombatant::Fire(const FVector& Origin, const FVector& Dir
 		Game->MakeNoise(Origin, 40.f, this);
 	}
 	SuppressNear(Origin, Ends);
-	if (GunMesh->GetStaticMesh() && GunMesh->DoesSocketExist("Muzzle"))
+	if (!bIsPlayer && GunMesh->GetStaticMesh() && GunMesh->DoesSocketExist("Muzzle"))
 	{
 		BrecheAssets::Effect(this, *FString::Printf(TEXT("muzzle_%s"), *W.Id.ToString()), GunMesh->GetSocketLocation("Muzzle"), GunMesh->GetSocketRotation("Muzzle"));
 	}
@@ -463,6 +466,7 @@ void ABrecheCombatant::Die(ABrecheCombatant* Killer, bool bHeadshot)
 	BodyHitbox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HeadHitbox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	const FVector DeathVelocity = GetVelocity();
 	GetCharacterMovement()->DisableMovement();
 	GetCharacterMovement()->StopMovementImmediately();
 
@@ -472,12 +476,29 @@ void ABrecheCombatant::Die(ABrecheCombatant* Killer, bool bHeadshot)
 	{
 		Body->SetCollisionProfileName("Ragdoll");
 		Body->SetCollisionResponseToChannel(ECC_Bullet, ECR_Ignore);
+		// Keep world contacts, but don't let characters, other corpses, or loose items launch bodies.
+		Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		Body->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
+		for (const auto& Setup : Body->GetPhysicsAsset()->SkeletalBodySetups)
+		{
+			if (Setup)
+			{
+				if (FBodyInstance* Instance = Body->GetBodyInstance(Setup->BoneName))
+				{
+					// Animation can leave limbs intersecting the floor or a wall when simulation starts.
+					Instance->SetMaxDepenetrationVelocity(120.f);
+				}
+			}
+		}
+
 		Body->SetAllBodiesSimulatePhysics(true);
 		Body->SetSimulatePhysics(true);
+		const FVector HitNudge = LastHitDir.GetSafeNormal2D() * 45.f;
+		FVector FallVelocity = (DeathVelocity * 0.3f + HitNudge).GetClampedToMaxSize2D(140.f);
+		FallVelocity.Z = FMath::Clamp(DeathVelocity.Z, -300.f, 0.f);
+		Body->SetAllPhysicsLinearVelocity(FallVelocity, false);
+		Body->SetAllPhysicsAngularVelocityInRadians(FVector::ZeroVector, false);
 		Body->WakeAllRigidBodies();
-		// Every bone takes the hit's direction as a change of speed (a blast's longer direction pushes harder).
-		Body->AddImpulseToAllBodiesBelow(LastHitDir * 2.5f * BRECHE_M, NAME_None, true);
-		Body->SetAllPhysicsLinearVelocity(GetVelocity(), true);
 	}
 	// The gun falls out of the hand.
 	if (GunMesh->GetStaticMesh())

@@ -170,7 +170,7 @@ void ABrecheBot::Decide()
 	// A recent noise draws them; otherwise attackers push, defenders hold.
 	if (Clock() - HeardAt < 6.f && (Side == EBrecheSide::Attack || FVector::Dist(Heard, HoldPoint) < 12.f * BRECHE_M))
 	{
-		if (!bHasGoal || FVector::Dist(Goal, Heard) > 200.f)
+		if (!bHasGoal || FVector::Dist(Goal, Heard) > 200.f || IsStalled())
 		{
 			Go(Heard);
 		}
@@ -179,12 +179,12 @@ void ABrecheBot::Decide()
 	if (Side == EBrecheSide::Attack)
 	{
 		const FVector Obj = Game->ObjectivePoint();
-		if (!bHasGoal || FVector::Dist(Goal, Obj) > 300.f)
+		if (!bHasGoal || FVector::Dist(Goal, Obj) > 300.f || IsStalled())
 		{
 			Go(Obj + FVector(FMath::FRandRange(-250.f, 250.f), FMath::FRandRange(-250.f, 250.f), 0));
 		}
 	}
-	else if (FVector::Dist(GetActorLocation(), HoldPoint) > 150.f && (!bHasGoal || FVector::Dist(Goal, HoldPoint) > 50.f))
+	else if (FVector::Dist(GetActorLocation(), HoldPoint) > 150.f && (!bHasGoal || FVector::Dist(Goal, HoldPoint) > 50.f || IsStalled()))
 	{
 		Go(HoldPoint);
 	}
@@ -192,12 +192,32 @@ void ABrecheBot::Decide()
 
 void ABrecheBot::Go(const FVector& P)
 {
+	// A random point near the objective can fall inside furniture or a wall: snap it onto the navmesh,
+	// since MoveToLocation's own projection only looks a few centimetres around it.
+	FVector Dest = P;
+	if (UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+	{
+		FNavLocation Out;
+		if (Nav->ProjectPointToNavigation(P, Out, FVector(250.f, 250.f, 300.f)))
+		{
+			Dest = Out.Location;
+		}
+	}
 	Goal = P;
 	bHasGoal = true;
 	if (AAIController* C = AI())
 	{
-		C->MoveToLocation(P, 50.f, true, true, true, true);
+		// Without a path, forget the goal so the next Decide() tries again instead of standing still.
+		bHasGoal = C->MoveToLocation(Dest, 50.f, true, true, true, true) != EPathFollowingRequestResult::Failed;
 	}
+}
+
+bool ABrecheBot::IsStalled() const
+{
+	// Combat stops the movement; once the fight is over the goal is unchanged, so nothing would restart it.
+	const AAIController* C = AI();
+	return bHasGoal && (!C || C->GetMoveStatus() != EPathFollowingStatus::Moving)
+		&& FVector::Dist2D(GetActorLocation(), Goal) > 150.f;
 }
 
 void ABrecheBot::ScanEnemies()
