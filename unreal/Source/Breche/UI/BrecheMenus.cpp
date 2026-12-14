@@ -395,6 +395,8 @@ void FBrecheMenus::ShowControls(TFunction<void()> Back)
 		{TEXT("F"), TEXT("Ouvrir / fermer une porte ; maintenir : renforcer un mur")},
 		{TEXT("V"), TEXT("Coup de crosse")},
 		{TEXT("1 / 2"), TEXT("Arme principale / secondaire")},
+		{TEXT("Tab"), TEXT("Tableau des scores")},
+		{TEXT("N"), TEXT("Passer la préparation")},
 		{TEXT("Échap / P"), TEXT("Pause")},
 		{TEXT("Clic gauche"), TEXT("Tirer")},
 		{TEXT("Clic droit"), TEXT("Viser")},

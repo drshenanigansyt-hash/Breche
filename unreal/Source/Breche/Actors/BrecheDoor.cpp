@@ -2,6 +2,7 @@
 #include "Actors/BrecheBot.h"
 #include "Core/BrecheAssets.h"
 #include "Core/BrecheGameMode.h"
+#include "Components/DecalComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
@@ -43,10 +44,7 @@ void ABrecheDoor::OnConstruction(const FTransform& Xf)
 void ABrecheDoor::BeginPlay()
 {
 	Super::BeginPlay();
-	if (bStartOpen)
-	{
-		SetOpen(true, true);
-	}
+	RestoreForRound();
 }
 
 FVector ABrecheDoor::Center() const
@@ -62,7 +60,7 @@ void ABrecheDoor::SetAngle(float A)
 
 void ABrecheDoor::SetOpen(bool bInOpen, bool bInstantly)
 {
-	if (bInOpen == bOpen)
+	if (bBroken || bInOpen == bOpen)
 	{
 		return;
 	}
@@ -83,6 +81,10 @@ void ABrecheDoor::SetOpen(bool bInOpen, bool bInstantly)
 void ABrecheDoor::Tick(float Dt)
 {
 	Super::Tick(Dt);
+	if (bBroken)
+	{
+		return;
+	}
 	if (!FMath::IsNearlyEqual(Angle, AngleTarget, 0.01f))
 	{
 		// Sine ease-out like the Godot tween: fast first, settling at the end.
@@ -148,7 +150,7 @@ void ABrecheDoor::Blast(const FVector& Origin, float Power)
 
 void ABrecheDoor::BreakApart()
 {
-	if (IsActorBeingDestroyed())
+	if (bBroken || IsActorBeingDestroyed())
 	{
 		return;
 	}
@@ -156,5 +158,33 @@ void ABrecheDoor::BreakApart()
 	BrecheAssets::Effect(this, "burst_wood", C);
 	BrecheAssets::Effect(this, "dust", C);
 	BrecheAssets::Play3D(this, "wood_break", C, 2.f, 40.f);
-	Destroy();
+	// The level persists across rounds. Keep the authored actor so it can be restored.
+	bBroken = true;
+	SetActorEnableCollision(false);
+	SetActorHiddenInGame(true);
+	SetActorTickEnabled(false);
+}
+
+void ABrecheDoor::RestoreForRound()
+{
+	// Any impact marks attached to the leaf belong to the previous round.
+	TArray<USceneComponent*> Attached;
+	LeafMesh->GetChildrenComponents(false, Attached);
+	for (USceneComponent* Child : Attached)
+	{
+		if (UDecalComponent* Decal = Cast<UDecalComponent>(Child))
+		{
+			Decal->DestroyComponent();
+		}
+	}
+
+	Health = 100.f;
+	Check = 0.f;
+	bBroken = false;
+	bOpen = bStartOpen;
+	AngleTarget = bOpen ? OpenAngle : 0.f;
+	SetAngle(AngleTarget);
+	SetActorHiddenInGame(false);
+	SetActorEnableCollision(true);
+	SetActorTickEnabled(true);
 }

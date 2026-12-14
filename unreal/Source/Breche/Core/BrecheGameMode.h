@@ -80,6 +80,8 @@ public:
 	void QuitToMenu();
 	void TogglePause();
 	void Resume();
+	/** Like Godot, leave a short countdown instead of jumping immediately into action. */
+	bool ShortenPreparation();
 
 	TArray<ABrecheCombatant*> AliveOf(EBrecheSide Side) const;
 	/** Bots of the other side within `RadiusM` hear it. */

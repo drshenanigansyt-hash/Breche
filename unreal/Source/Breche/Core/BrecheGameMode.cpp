@@ -3,6 +3,7 @@
 #include "Data/BrecheCatalog.h"
 #include "Actors/BrechePlayer.h"
 #include "Actors/BrecheBot.h"
+#include "Actors/BrecheDoor.h"
 #include "UI/BrecheHUD.h"
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/PlayerController.h"
@@ -203,6 +204,20 @@ void ABrecheGameMode::ClearRound()
 	}
 	Combatants.Reset();
 	Player = nullptr;
+	for (TActorIterator<ABrecheDoor> It(GetWorld()); It; ++It)
+	{
+		It->RestoreForRound();
+	}
+}
+
+bool ABrecheGameMode::ShortenPreparation()
+{
+	if (Phase != EBrechePhase::Prep || PhaseLeft <= 3.f || IsPaused())
+	{
+		return false;
+	}
+	PhaseLeft = 3.f;
+	return true;
 }
 
 void ABrecheGameMode::Tick(float Dt)

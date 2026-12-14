@@ -94,7 +94,7 @@ ABrecheDoor* UBrecheTest::NearestDoor(const FVector& P, bool bClosed, ABrecheDoo
 	float BestD = TNumericLimits<float>::Max();
 	for (TActorIterator<ABrecheDoor> It(GetWorld()); It; ++It)
 	{
-		if (*It == Except || (bClosed && It->IsOpen()))
+		if (*It == Except || It->IsBroken() || (bClosed && It->IsOpen()))
 		{
 			continue;
 		}
@@ -227,10 +227,44 @@ void UBrecheTest::Tick(float Dt)
 	}
 	switch (Step)
 	{
-	case 0:  // spawn
+	case 0:  // exercise round reset on an isolated door, then verify the actual player spawn
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FTransform Isolated(FVector(0, 0, -50000.f));
+		ABrecheDoor* Door = W->SpawnActor<ABrecheDoor>(ABrecheDoor::StaticClass(), Isolated, Params);
+		bool bRestored = false;
+		if (Door)
+		{
+			Door->bStartOpen = true;
+			Door->Health = 0.f;
+			Door->BreakApart();
+			const bool bDisabled = Door->IsBroken() && !Door->GetActorEnableCollision();
+			Door->RestoreForRound();
+			const bool bReopened = !Door->IsBroken() && Door->GetActorEnableCollision() &&
+				Door->IsOpen() && FMath::IsNearlyEqual(Door->Health, 100.f);
+			Door->bStartOpen = false;
+			Door->RestoreForRound();
+			bRestored = bDisabled && bReopened && !Door->IsOpen();
+			Door->Destroy();
+		}
+		Report(TEXT("door_restore"), bRestored, TEXT("broken leaves return with their authored open state"));
+		// Check the shortcut without shortening the preparation of this test match.
+		const EBrechePhase SavedPhase = G->Phase;
+		const float SavedTime = G->PhaseLeft;
+		G->Phase = EBrechePhase::Action;
+		G->PhaseLeft = 12.f;
+		const bool bIgnoredInAction = !G->ShortenPreparation() && FMath::IsNearlyEqual(G->PhaseLeft, 12.f);
+		G->Phase = EBrechePhase::Prep;
+		const bool bShortened = G->ShortenPreparation() && FMath::IsNearlyEqual(G->PhaseLeft, 3.f);
+		const bool bNoRepeat = !G->ShortenPreparation();
+		G->Phase = SavedPhase;
+		G->PhaseLeft = SavedTime;
+		Report(TEXT("prep_shortcut"), bIgnoredInAction && bShortened && bNoRepeat, TEXT("three-second countdown in preparation only"));
 		StepAt = GameTime + 1.f;
 		Step = 1;
 		break;
+	}
 	case 1:
 	{
 		const bool bOk = Player && Player->bAlive && Player->Side == G->PlayerSide;

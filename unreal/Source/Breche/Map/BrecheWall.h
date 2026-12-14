@@ -157,7 +157,10 @@ private:
 	TObjectPtr<UStaticMesh> RubbleMesh;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInstancedStaticMeshComponent> FloorRubble;
+	TMap<FName, TObjectPtr<UInstancedStaticMeshComponent>> FloorRubble;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> RubbleMaterial;
 
 	TArray<FVector2D> NavHoles;  // panel-frame runs [x0, x1] already linked
 	bool bFloorOpened = false;

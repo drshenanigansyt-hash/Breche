@@ -278,6 +278,7 @@ def physical_materials():
 def grey_materials():
 	"""Flat greybox materials for the map: one per floor surface, walls, ground."""
 	m = fresh(f"{MAT}/M_Grey", unreal.Material, unreal.MaterialFactoryNew())
+	mel.set_base_material_usage(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
 	color = expr(m, unreal.MaterialExpressionVectorParameter, -400, 0)
 	color.set_editor_property("parameter_name", "Color")
 	color.set_editor_property("default_value", unreal.LinearColor(0.5, 0.5, 0.5, 1))

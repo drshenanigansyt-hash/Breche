@@ -1,9 +1,12 @@
 #include "UI/BrecheHUD.h"
 #include "Actors/BrechePlayer.h"
 #include "Core/BrecheGameMode.h"
+#include "Data/BrecheCatalog.h"
 #include "UI/BrecheMenus.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace
@@ -42,6 +45,22 @@ void ABrecheHUD::DrawHUD()
 	float TW, TH;
 	GetTextSize(Top, TW, TH, Font);
 	DrawText(Top, White, C.X - TW * 0.5f, 18.f, Font);
+
+	APlayerController* PC = GetOwningPlayerController();
+	const bool bRoundEnd = G->Phase == EBrechePhase::RoundEnd;
+	const bool bInRound = G->Phase == EBrechePhase::Prep || G->Phase == EBrechePhase::Action ||
+		G->Phase == EBrechePhase::Planted;
+	if (bRoundEnd || (bInRound && PC && PC->IsInputKeyDown(EKeys::Tab)))
+	{
+		DrawScoreboard(*G, Font);
+		return;
+	}
+	if (G->Phase == EBrechePhase::Prep && G->PhaseLeft > 3.f)
+	{
+		const FString Hint = TEXT("N : passer la préparation");
+		GetTextSize(Hint, TW, TH, Font);
+		DrawText(Hint, White, C.X - TW * 0.5f, 18.f + TH + 10.f, Font);
+	}
 
 	ABrechePlayer* P = G->Player;
 	if (P && P->bAlive)
@@ -113,5 +132,66 @@ void ABrecheHUD::DrawHUD()
 			: G->LastRoundText;
 		GetTextSize(R, TW, TH, Font, 2.f);
 		DrawText(R, White, C.X - TW * 0.5f, C.Y - 120.f, Font, 2.f);
+	}
+}
+
+void ABrecheHUD::DrawScoreboard(const ABrecheGameMode& Game, UFont* Font)
+{
+	const float Width = Canvas->SizeX, Height = Canvas->SizeY;
+	const float Scale = FMath::Min3(Width / 840.f, Height / 540.f, 1.35f);
+	const float X = (Width - 760.f * Scale) * 0.5f;
+	const float Y = (Height - 408.f * Scale) * 0.5f;
+	const FLinearColor White(0.94f, 0.97f, 1.f);
+	const FLinearColor Muted(0.68f, 0.74f, 0.80f);
+	const FLinearColor Teams[] = {FLinearColor(0.48f, 0.78f, 1.f), FLinearColor(1.f, 0.57f, 0.51f)};
+	const float Columns[] = {20.f, 297.f, 513.f, 588.f, 676.f};
+
+	DrawRect(FLinearColor(0.018f, 0.028f, 0.044f, 0.96f), X, Y, 760.f * Scale, 408.f * Scale);
+	const auto TextAt = [&](const FString& Text, float Left, float Top, const FLinearColor& Color, float Size = 1.f)
+	{
+		DrawText(Text, Color, X + Left * Scale, Y + Top * Scale, Font, Size * Scale);
+	};
+	TextAt(TEXT("TABLEAU DES SCORES"), Columns[0], 14.f, White, 1.32f);
+	const FString Subtitle = Game.Phase == EBrechePhase::RoundEnd
+		? Game.LastRoundText : FString::Printf(TEXT("Manche %d"), Game.Round);
+	TextAt(Subtitle, Columns[0], 42.f, Muted);
+
+	const TCHAR* Headers[] = {TEXT("JOUEUR"), TEXT("OPÉRATEUR"), TEXT("ÉLIM."), TEXT("MORTS"), TEXT("SCORE")};
+	for (int32 Column = 0; Column < static_cast<int32>(UE_ARRAY_COUNT(Headers)); ++Column)
+	{
+		TextAt(Headers[Column], Columns[Column], 70.f, Muted);
+	}
+
+	const EBrecheSide PlayerSide = Game.Player ? Game.Player->Side : Game.PlayerSide;
+	float Top = 97.f;
+	for (int32 Team = 0; Team < 2; ++Team)
+	{
+		const EBrecheSide Side = Team == 0 ? PlayerSide : OtherSide(PlayerSide);
+		const TCHAR* SideName = Side == EBrecheSide::Attack ? TEXT("ATTAQUE") : TEXT("DÉFENSE");
+		TextAt(FString::Printf(TEXT("%s · %s · %d"), Team == 0 ? TEXT("VOUS") : TEXT("EUX"),
+			SideName, Game.TeamScore[Team]), Columns[0], Top, Teams[Team]);
+		Top += 22.f;
+		for (const ABrecheCombatant* Member : Game.Combatants)
+		{
+			if (!IsValid(Member) || Member->Side != Side)
+			{
+				continue;
+			}
+			const FBrecheStat* Previous = Game.Stats.Find(Member->DisplayName);
+			// This view is only used through RoundEnd. Unreal collects this round when
+			// leaving RoundEnd, so add its live counters to completed rounds exactly once.
+			const int32 Kills = Member->Kills + (Previous ? Previous->Kills : 0);
+			const int32 Deaths = Member->Deaths + (Previous ? Previous->Deaths : 0);
+			const int32 Score = Member->Score + (Previous ? Previous->Score : 0);
+			const FLinearColor Color = Member->bAlive ? White : Muted;
+			const TCHAR* PlayerMark = Member->bIsPlayer ? TEXT("  (vous)") : TEXT("");
+			TextAt(Member->DisplayName + PlayerMark, Columns[0], Top, Color);
+			TextAt(Member->Op ? Member->Op->Name : FString(TEXT("—")), Columns[1], Top, Color);
+			TextAt(FString::FromInt(Kills), Columns[2], Top, Color);
+			TextAt(FString::FromInt(Deaths), Columns[3], Top, Color);
+			TextAt(FString::FromInt(Score), Columns[4], Top, Color);
+			Top += 23.f;
+		}
+		Top += 13.f;
 	}
 }

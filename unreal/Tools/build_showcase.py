@@ -23,10 +23,13 @@ import unreal
 sys.path.append(str(Path(__file__).resolve().parent))
 builtins.BRECHE_LIB = True
 import build_map as bm  # noqa: E402
+import pavillon_acoustics as acoustics  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 WALL_MATERIAL_ONLY = os.environ.get("BRECHE_ONLY") == "wall_material"
-DUMP = {} if WALL_MATERIAL_ONLY else json.loads((ROOT / "build" / "ue_src" / "pavillon" / "pavillon.json").read_text(encoding="utf-8"))
+ROOM_ACOUSTICS_ONLY = os.environ.get("BRECHE_ONLY") == "room_acoustics"
+RUBBLE_MATERIAL_ONLY = os.environ.get("BRECHE_ONLY") == "rubble_material"
+DUMP = {} if WALL_MATERIAL_ONLY or ROOM_ACOUSTICS_ONLY or RUBBLE_MATERIAL_ONLY else json.loads((ROOT / "build" / "ue_src" / "pavillon" / "pavillon.json").read_text(encoding="utf-8"))
 BASE = "/Game/Breche"
 MAT = f"{BASE}/Materials/Pavillon"
 assets = unreal.EditorAssetLibrary
@@ -829,10 +832,35 @@ def lighting():
 	pp.set_editor_property("settings", s)
 
 
+def prepare_rubble_material():
+	path = f"{BASE}/Materials/M_Grey"
+	material = assets.load_asset(path)
+	if not isinstance(material, unreal.Material):
+		raise RuntimeError(f"Missing base material for rubble: {path}")
+	if not material.get_editor_property("used_with_instanced_static_meshes"):
+		mel.set_base_material_usage(material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+		compile_material(material)
+		if not assets.save_loaded_asset(material, False):
+			raise RuntimeError(f"Unable to save: {path}")
+
+
 def main():
+	if RUBBLE_MATERIAL_ONLY:
+		prepare_rubble_material()
+		log("rubble material ready without rebuilding the Pavillon map")
+		return
 	if WALL_MATERIAL_ONLY:
 		build_wall()
 		log("wall material saved without rebuilding the Pavillon map")
+		return
+	if ROOM_ACOUSTICS_ONLY:
+		les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+		if not les.load_level(bm.MAP):
+			raise RuntimeError("load_level failed")
+		count = acoustics.place_room_reverb(bm.ROOMS, bm.FLOOR_Y, bm.WALL_H, actors)
+		if not les.save_current_level():
+			raise RuntimeError("save_current_level failed")
+		log(f"room acoustics saved ({count} volumes); map geometry unchanged")
 		return
 	parents = {"wall": build_wall(), "slab": build_slab(), "std": build_std()}
 	build_tuft()
@@ -857,6 +885,7 @@ def main():
 	bm.navigation()
 	glowing_fixtures()
 	lighting()
+	acoustics.place_room_reverb(bm.ROOMS, bm.FLOOR_Y, bm.WALL_H, actors)
 	les.save_current_level()
 	log(f"showcase map saved {bm.MAP}, {len(actors.get_all_level_actors())} actors")
 

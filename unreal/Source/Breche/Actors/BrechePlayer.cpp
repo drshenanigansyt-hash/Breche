@@ -145,6 +145,7 @@ void ABrechePlayer::BuildInput()
 	Bind(Make("Reload", EV::Boolean), EKeys::R);
 	Bind(Make("Interact", EV::Boolean), EKeys::F);
 	Bind(Make("Melee", EV::Boolean), EKeys::V);
+	Bind(Make("ShortenPrep", EV::Boolean), EKeys::N);
 	UInputAction* PauseA = Make("Pause", EV::Boolean);
 	Bind(PauseA, EKeys::Escape);
 	Bind(PauseA, EKeys::P);
@@ -184,6 +185,13 @@ void ABrechePlayer::SetupPlayerInputComponent(UInputComponent* Input)
 	In->BindAction(A("Crouch"), T::Started, this, &ABrechePlayer::ToggleCrouch);
 	In->BindAction(A("Interact"), T::Started, this, &ABrechePlayer::Interact);
 	In->BindActionValueLambda(A("Pause"), T::Started, [this](const FInputActionValue&) { if (Game) Game->TogglePause(); });
+	In->BindActionValueLambda(A("ShortenPrep"), T::Started, [this](const FInputActionValue&)
+	{
+		if (Game && Game->ShortenPreparation())
+		{
+			Say(TEXT("Préparation écourtée"), 2.f);
+		}
+	});
 	In->BindActionValueLambda(A("Melee"), T::Started, [this](const FInputActionValue&)
 	{
 		if (bAlive && BusyAction.IsNone())

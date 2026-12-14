@@ -41,6 +41,8 @@ public:
 	float Health = 100.f;
 
 	bool IsOpen() const { return bOpen; }
+	bool IsBroken() const { return bBroken; }
+	void RestoreForRound();
 	void SetOpen(bool bInOpen, bool bInstantly = false);
 	void Toggle() { SetOpen(!bOpen); }
 	FVector Center() const;
@@ -68,6 +70,7 @@ protected:
 private:
 	void SetAngle(float A);
 	bool bOpen = false;
+	bool bBroken = false;
 	float Angle = 0.f;
 	float AngleTarget = 0.f;
 	float Check = 0.f;

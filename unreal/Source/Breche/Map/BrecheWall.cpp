@@ -38,6 +38,9 @@ ABrecheWall::ABrecheWall()
 	RootComponent = Skin;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	RubbleMesh = Cube.Object;
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RubbleBase(
+		TEXT("/Game/Breche/Materials/M_Grey.M_Grey"));
+	RubbleMaterial = RubbleBase.Object;
 }
 
 void ABrecheWall::OnConstruction(const FTransform& Xf)
@@ -444,9 +447,9 @@ void ABrecheWall::DestroyAll()
 
 void ABrecheWall::Restore()
 {
-	if (FloorRubble)
+	for (const auto& Entry : FloorRubble)
 	{
-		FloorRubble->ClearInstances();
+		Entry.Value->ClearInstances();
 	}
 	EdgeHeat = 0.f;
 	SetActorTickEnabled(false);
@@ -720,7 +723,11 @@ void ABrecheWall::Spark(const FVector& P, const FVector& N)
 void ABrecheWall::ScatterFloorRubble(const FVector& Origin, int32 MissingCells)
 {
 	constexpr int32 MaxPerWall = 32;
-	const int32 Existing = FloorRubble ? FloorRubble->GetInstanceCount() : 0;
+	int32 Existing = 0;
+	for (const auto& Entry : FloorRubble)
+	{
+		Existing += Entry.Value->GetInstanceCount();
+	}
 	if (MissingCells < 4 || Existing >= MaxPerWall || !RubbleMesh ||
 		GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender())
 	{
@@ -743,23 +750,43 @@ void ABrecheWall::ScatterFloorRubble(const FVector& Origin, int32 MissingCells)
 			continue;
 		}
 
-		if (!FloorRubble)
+		// Keep piles already present across reinforcement; changes only affect newly shed pieces.
+		FName Finish = DebrisKind();
+		if (Finish == FName("masonry") && Random.FRand() < 0.35f)
 		{
-			FloorRubble = NewObject<UInstancedStaticMeshComponent>(this);
-			FloorRubble->SetupAttachment(Skin);
-			FloorRubble->SetStaticMesh(RubbleMesh);
-			FloorRubble->SetCollisionProfileName(TEXT("NoCollision"));
-			FloorRubble->SetCanEverAffectNavigation(false);
-			FloorRubble->SetCastShadow(false);
-			FloorRubble->SetCullDistances(1400, 1700);
-			FloorRubble->RegisterComponent();
+			Finish = "mortar";
+		}
+		auto* Group = FloorRubble.FindRef(Finish).Get();
+		if (!Group)
+		{
+			Group = NewObject<UInstancedStaticMeshComponent>(this);
+			Group->SetupAttachment(Skin);
+			Group->SetStaticMesh(RubbleMesh);
+			Group->SetCollisionProfileName(TEXT("NoCollision"));
+			Group->SetCanEverAffectNavigation(false);
+			Group->SetCastShadow(false);
+			Group->SetCullDistances(1400, 1700);
+			if (RubbleMaterial)
+			{
+				auto* FinishMaterial = UMaterialInstanceDynamic::Create(RubbleMaterial, Group);
+				const FLinearColor Color = Finish == FName("wood") ? FLinearColor(0.30f, 0.18f, 0.095f)
+					: Finish == FName("metal") ? FLinearColor(0.21f, 0.24f, 0.28f)
+					: Finish == FName("masonry") ? FLinearColor(0.36f, 0.13f, 0.075f)
+					: Finish == FName("mortar") ? FLinearColor(0.30f, 0.28f, 0.26f)
+					: FLinearColor(0.56f, 0.52f, 0.45f);
+				FinishMaterial->SetVectorParameterValue("Color", Color);
+				FinishMaterial->SetScalarParameterValue("Roughness", Finish == FName("metal") ? 0.38f : 0.86f);
+				Group->SetMaterial(0, FinishMaterial);
+			}
+			Group->RegisterComponent();
+			FloorRubble.Add(Finish, Group);
 		}
 		const FVector Scale(Random.FRandRange(0.045f, 0.16f), Random.FRandRange(0.04f, 0.12f),
 			Random.FRandRange(0.017f, 0.045f));
 		const FRotator Rotation(Random.FRandRange(-5.f, 5.f), Random.FRandRange(0.f, 360.f),
 			Random.FRandRange(-8.f, 8.f));
 		const FVector Position = Hit.ImpactPoint + FVector(0, 0, Scale.Z * 50.0 + 1.0);
-		FloorRubble->AddInstance(FTransform(Rotation, Position, Scale), true);
+		Group->AddInstance(FTransform(Rotation, Position, Scale), true);
 	}
 }
 
